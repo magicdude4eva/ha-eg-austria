@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "EG Austria verbinden",
-        "description": "1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne die Entwicklerwerkzeuge (F12) → Anwendung (Firefox: Web-Speicher) → Cookies → portal.eg-austria.at.\n3. Kopiere den Wert von `portal.jwtToken` und füge ihn hier ein.\n\nDanach bietet Home Assistant an, aus diesem Cookie einen Zugangstoken nur zum Lesen zu erstellen, damit du das nicht jeden Monat wiederholen musst. Das Cookie selbst wird nicht gespeichert. Hast du schon einen persönlichen Zugangstoken (`ecapi_…`), füge stattdessen diesen ein. Mehr: {readme_url}",
+        "description": "1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne **Zugriffstoken**, erstelle ein Token (empfohlen: ein Jahr lang) und kopiere es.\n3. Füge das Token (`ecapi_…`) hier ein.\n\nDas Token kann nur lesen. Danach gibst du das Ablaufdatum an, das du im Portal gewählt hast.\n\nAlternative: Füge das Sitzungs-Cookie `portal.jwtToken` aus den Entwicklerwerkzeugen des Browsers ein (F12 → Anwendung, Firefox: Web-Speicher → Cookies). Home Assistant bietet dann an, das Zugriffstoken für dich zu erstellen; das Cookie selbst wird nicht gespeichert. Mehr: {readme_url}",
         "data": {
-          "token": "Sitzungs-Cookie oder Token"
+          "token": "Zugriffstoken oder Sitzungs-Cookie"
         },
         "data_description": {
-          "token": "Wert von `portal.jwtToken`. Anführungszeichen und `portal.jwtToken=` werden automatisch entfernt."
+          "token": "Zugriffstoken (`ecapi_…`) von der Portalseite Zugriffstoken oder der Wert von `portal.jwtToken`. Anführungszeichen und `portal.jwtToken=` werden automatisch entfernt."
         }
       },
       "create_token": {
@@ -25,12 +25,14 @@
       },
       "token_expiry": {
         "title": "Ablauf des persönlichen Tokens",
-        "description": "Die Integration kann das Ablaufdatum eines eingefügten persönlichen Tokens nicht auslesen. Gib das Datum an, das du beim Erstellen gewählt hast (im Portal standardmäßig ein Jahr). 30 Tage vorher erscheint eine Reparaturwarnung.",
+        "description": "Die Integration kann das Ablaufdatum eines eingefügten Zugriffstokens nicht auslesen. Gib das Datum an, das auf der Portalseite Zugriffstoken unter „Gültig bis“ steht, oder schalte **Läuft nie ab** ein, wenn du „Unbegrenzt“ gewählt hast. 30 Tage vor dem Datum erscheint eine Reparaturwarnung.",
         "data": {
-          "token_expires": "Token gültig bis"
+          "token_expires": "Token gültig bis",
+          "token_never_expires": "Läuft nie ab"
         },
         "data_description": {
-          "token_expires": "Ablaufdatum, das beim Erstellen des persönlichen Tokens im Portal gewählt wurde."
+          "token_expires": "Datum unter „Gültig bis“ im Portal.",
+          "token_never_expires": "Das Token wurde mit „Unbegrenzt – läuft nie ab“ erstellt. Das Datum wird dann ignoriert, es gibt keine Ablaufwarnung."
         }
       },
       "expiring_soon": {
@@ -113,12 +115,12 @@
       },
       "reauth_confirm": {
         "title": "EG Austria neu verbinden",
-        "description": "Der gespeicherte Token wurde abgelehnt oder ist abgelaufen.\n\n1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne die Entwicklerwerkzeuge (F12) → Anwendung (Firefox: Web-Speicher) → Cookies → portal.eg-austria.at.\n3. Kopiere den Wert von `portal.jwtToken` und füge ihn hier ein.\n\nDanach bietet Home Assistant an, einen neuen Zugangstoken zu erstellen. Ein persönlicher Token (`ecapi_…`) desselben Mitglieds geht auch. Mehr: {readme_url}",
+        "description": "Der gespeicherte Token wurde abgelehnt oder ist abgelaufen.\n\n1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne **Zugriffstoken**, erstelle ein neues Token und kopiere es.\n3. Füge das Token (`ecapi_…`) hier ein. Es muss zum selben Mitglied gehören.\n\nAlternative: Füge das Sitzungs-Cookie `portal.jwtToken` ein (Entwicklerwerkzeuge, F12); Home Assistant bietet dann an, ein neues Zugriffstoken zu erstellen. Mehr: {readme_url}",
         "data": {
-          "token": "Sitzungs-Cookie oder Token"
+          "token": "Zugriffstoken oder Sitzungs-Cookie"
         },
         "data_description": {
-          "token": "Wert von `portal.jwtToken` oder ein persönliches Token (`ecapi_…`) desselben Mitglieds."
+          "token": "Zugriffstoken (`ecapi_…`) desselben Mitglieds oder der Wert von `portal.jwtToken`."
         }
       },
       "reconfigure": {
@@ -141,7 +143,7 @@
       },
       "revoke_token": {
         "title": "Zugangstoken widerrufen",
-        "description": "Ein Zugangstoken kann sich nicht selbst widerrufen, dafür braucht es ein frisches Sitzungs-Cookie.\n\n1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne die Entwicklerwerkzeuge (F12) → Anwendung (Firefox: Web-Speicher) → Cookies → portal.eg-austria.at.\n3. Kopiere den Wert von `portal.jwtToken` und füge ihn hier ein.\n\nHome Assistant widerruft dann den Token, den es erstellt hat. Danach kannst du einen neuen erstellen oder das Sitzungs-Cookie behalten. Um die Integration ganz zu beenden, lösche danach den Eintrag. Mehr: {readme_url}",
+        "description": "Ein Zugangstoken kann sich nicht selbst widerrufen, dafür braucht es ein frisches Sitzungs-Cookie.\n\n1. Melde dich im Browser im Mitgliederportal {portal_url} an.\n2. Öffne die Entwicklerwerkzeuge (F12) → Anwendung (Firefox: Web-Speicher) → Cookies → portal.eg-austria.at.\n3. Kopiere den Wert von `portal.jwtToken` und füge ihn hier ein.\n\nHome Assistant widerruft dann den Token, den es erstellt hat. Danach kannst du einen neuen erstellen oder das Sitzungs-Cookie behalten. Um die Integration ganz zu beenden, lösche danach den Eintrag. Du kannst jedes Token auch auf der Portalseite **Zugriffstoken** widerrufen; dort siehst du auch, wann es zuletzt verwendet wurde. Mehr: {readme_url}",
         "data": {
           "token": "Sitzungs-Cookie"
         },

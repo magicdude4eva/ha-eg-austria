@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Personal token expiry: new option *Never expires* for a token created in
+  the portal as "Unbegrenzt"; no expiry is stored and no expiry warning is
+  raised (#118).
+
 ### Changed
+
+- Setup and re-authentication now point to the portal's new access-token
+  page (**Zugriffstoken**) as the main way to get a token; the session
+  cookie from the developer tools is the alternative. README updated: revoke
+  and "last used" on the portal page (#118).
 
 - A month whose invoice also covers your other locations or metering points
   is now scaled by your provisional total over all of them (one extra
