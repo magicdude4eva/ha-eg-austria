@@ -464,9 +464,10 @@ async def test_user_flow_personal_token(hass: HomeAssistant) -> None:
     token = personal_token()
     result = await submit_token(hass, await start(hass), token=f' "{token}" ')
     assert result["step_id"] == "token_expiry"
-    (key,) = result["data_schema"].schema
+    key, never = result["data_schema"].schema
     default = dt_util.now().date() + timedelta(days=365)
     assert key.default() == default.isoformat()
+    assert never.default() is False
     assert not FakeClient.instances  # no request before the expiry is known
 
     day = dt_util.now().date() + timedelta(days=200)
@@ -487,6 +488,42 @@ async def test_user_flow_personal_token(hass: HomeAssistant) -> None:
     assert result["data"][CONF_COMMUNITIES] == [
         {"id": 2001, "slug": "beg", "name": "Example BEG"}
     ]
+
+
+async def test_personal_token_never_expires(hass: HomeAssistant) -> None:
+    """Portal option "Unbegrenzt" (issue #118): no expiry is stored."""
+
+    token = personal_token()
+    result = await submit_token(hass, await start(hass), token=token)
+    # A past date is ignored when the token never expires.
+    past = (dt_util.now().date() - timedelta(days=1)).isoformat()
+    result = await submit(hass, result, token_expires=past, token_never_expires=True)
+    assert result["step_id"] == "site"
+    assert FakeClient.instances[0].token_exp is None
+
+    result = await submit(hass, result, metering_points=["1001"], site_slug="home")
+    result = await submit(hass, result, communities=["2001"])
+    assert_created(result)
+    assert result["data"][CONF_TOKEN] == token
+    assert result["data"][CONF_TOKEN_KIND] == "personal"
+    assert result["data"][CONF_TOKEN_EXP] is None
+
+
+async def test_personal_token_never_expires_online_error(hass: HomeAssistant) -> None:
+    """An online error keeps the "never expires" choice on the form."""
+
+    FakeClient.session_error = AuthError("401")
+    result = await submit_token(hass, await start(hass), token=personal_token())
+    day = (dt_util.now().date() + timedelta(days=30)).isoformat()
+    result = await submit(hass, result, token_expires=day, token_never_expires=True)
+    assert result["step_id"] == "token_expiry"
+    assert result["errors"] == {"base": "invalid_auth"}
+    _, never = result["data_schema"].schema
+    assert never.default() is True
+
+    FakeClient.session_error = None
+    result = await submit(hass, result, token_expires=day, token_never_expires=True)
+    await finish_from_site(hass, result)
 
 
 @pytest.mark.parametrize(("offset_days", "error"), [(-1, "token_expired")])

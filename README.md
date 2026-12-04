@@ -79,8 +79,9 @@ and unofficial.**
 - **Repairs** for an expiring token, a changed portal, held data and an
   unreachable portal; announced portal maintenance only postpones the run.
 - **Redacted diagnostics:** tokens, ids, names and values are removed.
-- **A token once a year:** the setup wizard can turn your monthly session
-  cookie into a read-only access token that lasts a year.
+- **A token once a year:** create a read-only access token on the portal
+  page **Zugriffstoken** and paste it, or let the setup wizard create one from
+  your session cookie.
 
 ## Known limitations
 
@@ -99,8 +100,9 @@ Structural, no setting changes them:
 - **Nothing before your activation date.** The portal has no community data
   for days before your metering points joined a community, so neither does
   Home Assistant.
-- **Tokens expire.** A session cookie lasts about a month, an access token a
-  year. You get a repair warning before; then you paste a new session cookie.
+- **Tokens expire.** A session cookie lasts about a month, an access token
+  as long as you chose (one year by default, or never). You get a repair
+  warning before; then you paste a new token.
 
 Not done yet (phases, see [ADR 0010](docs/adr/0010-phasing.md)):
 
@@ -158,26 +160,27 @@ every device a new entry creates, so the integration can't turn it off.
 
 ## Setup
 
-The setup wizard asks for a session cookie from the portal first, then
-offers two paths:
+The setup wizard asks for a token from the portal first. There are two ways
+to get one:
 
 | Path | What is stored | Lasts | Pick it when |
 |---|---|---|---|
-| **Create the access token (recommended)** | A read-only access token named "Home Assistant" | One year | Almost always. You paste a cookie once a year instead of every month. |
-| **Keep the session cookie** | The session cookie itself | About a month | You don't want an extra token on your account, or creating it failed. |
+| **Access token from the portal (recommended)** | The read-only access token (`ecapi_…`) you created on the portal page **Zugriffstoken** | As chosen in the portal: one year (recommended), until a date, or never | Almost always. No developer tools needed. |
+| **Session cookie** | Either a read-only access token named "Home Assistant" that the wizard creates from the cookie (one year), or the cookie itself (about a month) | One year / about a month | You prefer the wizard to create the token, or the portal page isn't available. |
 
-If you already have a personal access token (`ecapi_…`), you can paste it
-instead of the cookie; then the wizard asks for its expiry date and skips the
-choice.
+See [Access token from the portal](#access-token-from-the-portal) and
+[The session cookie: where to find it](#the-session-cookie-where-to-find-it).
 
 The steps in order (steps with a single choice are skipped):
 
-1. **Connect EG Austria**, field *Session cookie or token*: paste the session
-   cookie (see [The session cookie: where to find it](#the-session-cookie-where-to-find-it)).
-   Surrounding quotes and `portal.jwtToken=` are removed automatically.
-2. **Personal token expiry**, field *Token valid until* (only for a pasted
-   `ecapi_…` token): the expiry date you chose when you created it. Default:
-   one year from today. You get a repair warning 30 days before.
+1. **Connect EG Austria**, field *Access token or session cookie*: paste the
+   access token (`ecapi_…`) or the session cookie. Surrounding quotes and
+   `portal.jwtToken=` are removed automatically.
+2. **Personal token expiry**, fields *Token valid until* and *Never expires*
+   (only for a pasted `ecapi_…` token): the date shown under "Gültig bis" on
+   the portal page. Default: one year from today. Turn on *Never expires* for
+   a token created as "Unbegrenzt"; the date is then ignored. You get a repair
+   warning 30 days before the date.
 3. **Member**, field *Member* (only if your login can act for several members):
    the member whose energy data is imported.
 4. **Portal terms** (only if the portal says you haven't accepted the terms of
@@ -186,8 +189,8 @@ The steps in order (steps with a single choice are skipped):
 5. **Location**, field *Location* (only if the member has several locations):
    the site whose metering points this entry imports. Add another entry for
    another location.
-6. **Create an access token?**: *Create the access token (recommended)* or
-   *Keep the session cookie* (see the table above). If creating fails, the
+6. **Create an access token?** (only for a pasted session cookie): *Create
+   the access token (recommended)* or *Keep the session cookie*. If creating fails, the
    step **Access token not created** says why, and setup continues with the
    cookie.
 7. **Session token expires soon** (only with the cookie kept and less than 7
@@ -203,6 +206,23 @@ The steps in order (steps with a single choice are skipped):
 The entry is called "EG Austria Home"; you can rename it. The first import
 starts in the background a few minutes later (see
 [Getting your data flowing](#getting-your-data-flowing)).
+
+### Access token from the portal
+
+1. Log in to the member portal <https://portal.eg-austria.at> (the portal
+   sends you a login link by email).
+2. Open **Zugriffstoken** (access tokens).
+3. Under **Neues Token erstellen**, enter a name such as *Home Assistant* and
+   choose how long it is valid (*Ein Jahr lang* is recommended), then
+   **Token erstellen**.
+4. Copy the token (`ecapi_…`) and paste it into the wizard. Note the date
+   under **Gültig bis**; the wizard asks for it.
+
+The token can only read: it sees the data of the members you are owner,
+billing contact or carer of, as in the portal, and can't change or pay
+anything or create more tokens. Still, **never share it**. The portal page
+lists your tokens with **Zuletzt verwendet** (last used), so you can see which
+one Home Assistant uses, and revoke any of them.
 
 ### The session cookie: where to find it
 
@@ -220,13 +240,15 @@ and then dropped; it is not stored.
 ### Token expiry: what happens when it runs out
 
 You get the repair [Token expiry](#token-expiry) 30 days before an access
-token expires, or 7 days before a session cookie expires. Paste a fresh
-session cookie with **Reconfigure** and let the wizard create a new token.
+token expires, or 7 days before a session cookie expires. A token created as
+"Unbegrenzt" never expires and gets no warning. Create a new token on the
+portal page **Zugriffstoken** and paste it with **Reconfigure** (or paste a
+fresh session cookie and let the wizard create one).
 
 If the portal rejects the token earlier (expired, revoked, or a portal
 change), Home Assistant shows **Reconnect EG Austria** (re-authenticate) on
-the integration. Paste a fresh session cookie, or an `ecapi_…` token of the
-same member. A token of a different member is refused (`wrong_account`).
+the integration. Paste a new `ecapi_…` token of the same member, or a fresh
+session cookie. A token of a different member is refused (`wrong_account`).
 
 ### Member, location and metering points
 
@@ -277,8 +299,8 @@ holds an access token the wizard created, you choose between:
   can't revoke itself, `session_cookie_required`). The token is revoked; then
   you create a new one or keep the cookie.
 
-A replaced token stays valid until it expires, so revoke it first if you no
-longer need it.
+A replaced token stays valid until it expires, so revoke it if you no longer
+need it, here or on the portal page **Zugriffstoken**.
 
 ## Token
 
@@ -286,16 +308,20 @@ Summary of the [setup](#setup) paths and the token's lifecycle:
 
 - **Session cookie** (`portal.jwtToken`): copied from the browser, valid about
   a month. Pasted at setup, reauthentication, reconfigure and revoke.
-- **Access token** (`ecapi_…`): created by the wizard from the cookie,
-  **read-only**, named "Home Assistant", valid one year. EG Austria sends you
-  an email about it ("Neuer Access-Token erstellt"). That email is expected.
+- **Access token** (`ecapi_…`): **read-only**. Either created by you on the
+  portal page **Zugriffstoken** (valid one year, until a date, or never), or
+  created by the wizard from the cookie (named "Home Assistant", valid one
+  year). EG Austria sends you an email about a new token ("Neuer Access-Token
+  erstellt"). That email is expected.
 - The integration stores only the token it uses, its expiry and (for a token
   it created) the token's id, in the Home Assistant config entry. It never
   logs the token or shows it back.
-- **Revoke:** Reconfigure → **Revoke the access token** (see
-  [Reconfigure](#reconfigure)). The portal has no page of its own to list or
-  revoke tokens yet. If a token creation timed out, the token may exist anyway
-  (you get the email); the wizard doesn't know its id, so it can't revoke it.
+- **Revoke:** on the portal page **Zugriffstoken** (**Widerrufen**), which
+  works for every token and shows when each was last used. For a token the
+  wizard created, Reconfigure → **Revoke the access token** works too (see
+  [Reconfigure](#reconfigure)). If a token creation in the wizard timed out,
+  the token may exist anyway (you get the email); revoke it on the portal
+  page.
 
 ## Getting your data flowing
 
@@ -424,7 +450,7 @@ On the "EG Austria" service device:
 
 | Sensor | Shows |
 |---|---|
-| Token expires | When the stored token expires |
+| Token expires | When the stored token expires; unknown for a token marked *Never expires* |
 | Data complete until | Last day of the unbroken run of days the portal reports as complete (community shares) |
 | Meter data until | Last day with meter values for every hour; usually about two weeks ahead of *Data complete until* |
 | Last import | End of the last successful run |
@@ -824,9 +850,9 @@ needs you. Each one clears itself when the cause is gone.
 ### Token expiry
 
 Raised 30 days before the expiry date of an access token (or the date you
-entered for a personal token), or 7 days before a session token expires.
-Create a new token and paste it with **Reconfigure** on the integration page
-(see [Token](#token)). If the portal rejects the token earlier, Home Assistant
+entered for a personal token), or 7 days before a session token expires. Not
+raised for a token you marked *Never expires*. Create a new token and paste it
+with **Reconfigure** on the integration page (see [Token](#token)). If the portal rejects the token earlier, Home Assistant
 asks you to re-authenticate instead.
 
 ### Portal changed
@@ -929,9 +955,11 @@ most issues the diagnostics download is enough and safer.
 
 ## Removal
 
-1. **Optional, first:** if the wizard created an access token, revoke it with
-   **Reconfigure → Revoke the access token**. Otherwise it stays valid until it
-   expires (one year), because deleting the entry doesn't revoke it.
+1. **Optional:** revoke the access token on the portal page
+   **Zugriffstoken** (before or after deleting the entry), or, for a token the
+   wizard created, with **Reconfigure → Revoke the access token** first.
+   Otherwise it stays valid until it expires, because deleting the entry
+   doesn't revoke it.
 2. Go to **Settings → Devices & services → EG Austria**, open the entry's
    **⋮** menu and choose **Delete**.
 3. To uninstall the files, remove the integration in the Marketplace and

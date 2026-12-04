@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Connect EG Austria",
-        "description": "1. Log in to the member portal {portal_url} in your browser.\n2. Open the developer tools (F12) → Application (Firefox: Storage) → Cookies → portal.eg-austria.at.\n3. Copy the value of `portal.jwtToken` and paste it here.\n\nNext, Home Assistant offers to create a read-only access token from this cookie, so you don't have to repeat this every month. The cookie itself is not stored. If you already have a personal access token (`ecapi_…`), paste that instead. More: {readme_url}",
+        "description": "1. Log in to the member portal {portal_url} in your browser.\n2. Open **Zugriffstoken** (access tokens), create a token (one year is recommended) and copy it.\n3. Paste the token (`ecapi_…`) here.\n\nThe token is read-only. Next you enter the expiry you chose in the portal.\n\nAlternative: paste the session cookie `portal.jwtToken` from the browser's developer tools (F12 → Application, Firefox: Storage → Cookies). Home Assistant then offers to create the access token for you; the cookie itself is not stored. More: {readme_url}",
         "data": {
-          "token": "Session cookie or token"
+          "token": "Access token or session cookie"
         },
         "data_description": {
-          "token": "Value of `portal.jwtToken`. Surrounding quotes and `portal.jwtToken=` are removed automatically."
+          "token": "Access token (`ecapi_…`) from the portal page Zugriffstoken, or the value of `portal.jwtToken`. Surrounding quotes and `portal.jwtToken=` are removed automatically."
         }
       },
       "create_token": {
@@ -25,12 +25,14 @@
       },
       "token_expiry": {
         "title": "Personal token expiry",
-        "description": "The integration can't read the expiry of a pasted personal token. Enter the date you chose when creating it (the portal default is one year). You get a repair warning 30 days before.",
+        "description": "The integration can't read the expiry of a pasted access token. Enter the date shown under \"Gültig bis\" on the portal page Zugriffstoken, or turn on **Never expires** if you chose \"Unbegrenzt\". You get a repair warning 30 days before the date.",
         "data": {
-          "token_expires": "Token valid until"
+          "token_expires": "Token valid until",
+          "token_never_expires": "Never expires"
         },
         "data_description": {
-          "token_expires": "Expiry date you chose in the portal when you created the personal token."
+          "token_expires": "Date shown under \"Gültig bis\" in the portal.",
+          "token_never_expires": "The token was created with \"Unbegrenzt – läuft nie ab\". The date is then ignored and there is no expiry warning."
         }
       },
       "expiring_soon": {
@@ -113,12 +115,12 @@
       },
       "reauth_confirm": {
         "title": "Reconnect EG Austria",
-        "description": "The stored token was rejected or has expired.\n\n1. Log in to the member portal {portal_url} in your browser.\n2. Open the developer tools (F12) → Application (Firefox: Storage) → Cookies → portal.eg-austria.at.\n3. Copy the value of `portal.jwtToken` and paste it here.\n\nNext, Home Assistant offers to create a new access token. A personal token (`ecapi_…`) of the same member also works. More: {readme_url}",
+        "description": "The stored token was rejected or has expired.\n\n1. Log in to the member portal {portal_url} in your browser.\n2. Open **Zugriffstoken** (access tokens), create a new token and copy it.\n3. Paste the token (`ecapi_…`) here. It must belong to the same member.\n\nAlternative: paste the session cookie `portal.jwtToken` (developer tools, F12); Home Assistant then offers to create a new access token. More: {readme_url}",
         "data": {
-          "token": "Session cookie or token"
+          "token": "Access token or session cookie"
         },
         "data_description": {
-          "token": "Value of `portal.jwtToken`, or a personal token (`ecapi_…`) of the same member."
+          "token": "Access token (`ecapi_…`) of the same member, or the value of `portal.jwtToken`."
         }
       },
       "reconfigure": {
@@ -141,7 +143,7 @@
       },
       "revoke_token": {
         "title": "Revoke the access token",
-        "description": "An access token can't revoke itself, so a fresh session cookie is needed.\n\n1. Log in to the member portal {portal_url} in your browser.\n2. Open the developer tools (F12) → Application (Firefox: Storage) → Cookies → portal.eg-austria.at.\n3. Copy the value of `portal.jwtToken` and paste it here.\n\nHome Assistant then revokes the token it created. Next you can create a new one or keep the session cookie. To stop the integration completely, delete the entry afterwards. More: {readme_url}",
+        "description": "An access token can't revoke itself, so a fresh session cookie is needed.\n\n1. Log in to the member portal {portal_url} in your browser.\n2. Open the developer tools (F12) → Application (Firefox: Storage) → Cookies → portal.eg-austria.at.\n3. Copy the value of `portal.jwtToken` and paste it here.\n\nHome Assistant then revokes the token it created. Next you can create a new one or keep the session cookie. To stop the integration completely, delete the entry afterwards. You can also revoke any token on the portal page **Zugriffstoken**, which also shows when each token was last used. More: {readme_url}",
         "data": {
           "token": "Session cookie"
         },

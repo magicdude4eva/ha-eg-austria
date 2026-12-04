@@ -131,6 +131,7 @@ README_TOKEN_URL: Final = f"{REPO_URL}#token"
 PORTAL_URL: Final = "https://portal.eg-austria.at"
 _TOKEN_PLACEHOLDERS: Final = {"readme_url": README_TOKEN_URL, "portal_url": PORTAL_URL}
 _EXPIRES: Final = "token_expires"
+_NEVER: Final = "token_never_expires"
 
 # Community type code → default slug stem and label (spec 02, ADR 0012).
 _TYPE_SLUG: Final = {"CC": "beg", "RC_R": "eeg", "RC_L": "eeg"}
@@ -373,7 +374,17 @@ class EgAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
 
         errors: dict[str, str] = {}
         default = dt_util.now().date() + timedelta(days=PERSONAL_TOKEN_DEFAULT_DAYS)
-        if user_input is not None:
+        never = False
+        if user_input is not None and user_input.get(_NEVER):
+            # Portal option "Unbegrenzt" (issue #118): no expiry is stored,
+            # so there is no repair warning and no local expiry check.
+            never = True
+            self._token_exp = None
+            error = await self._async_validate_online()
+            if error is None:
+                return await self._async_after_check()
+            errors["base"] = error
+        elif user_input is not None:
             try:
                 day = date.fromisoformat(str(user_input[_EXPIRES]))
             except ValueError:  # pragma: no cover - the selector validates
@@ -392,7 +403,10 @@ class EgAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="token_expiry",
             data_schema=vol.Schema(
-                {vol.Required(_EXPIRES, default=default.isoformat()): DateSelector()}
+                {
+                    vol.Required(_EXPIRES, default=default.isoformat()): DateSelector(),
+                    vol.Required(_NEVER, default=never): BooleanSelector(),
+                }
             ),
             errors=errors,
         )
@@ -815,7 +829,6 @@ class EgAustriaConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._parsed is not None  # noqa: S101
         assert self._member is not None  # noqa: S101
         assert self._location is not None  # noqa: S101
-        assert self._token_exp is not None  # noqa: S101
         data = {
             CONF_TOKEN: self._parsed.token,
             CONF_TOKEN_KIND: self._parsed.kind.value,
