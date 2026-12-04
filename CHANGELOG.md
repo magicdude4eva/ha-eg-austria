@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-04
+
+Access tokens from the portal page and shared invoices across locations
+(#115, #118).
+
 ### Added
 
 - Personal token expiry: new option *Never expires* for a token created in
@@ -19,7 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page (**Zugriffstoken**) as the main way to get a token; the session
   cookie from the developer tools is the alternative. README updated: revoke
   and "last used" on the portal page (#118).
-
 - A month whose invoice also covers your other locations or metering points
   is now scaled by your provisional total over all of them (one extra
   `Month` request per community and run, only for such months in the
@@ -339,7 +343,8 @@ First release. Requires Home Assistant 2026.11.0 or later.
   data updates, troubleshooting, removal), a German README and a privacy
   statement ([PRIVACY.md](PRIVACY.md)).
 
-[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.4...HEAD
+[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.2...HEAD
+[0.2.2]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.4...0.2.2
 [0.2.1.4]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.3...0.2.1.4
 [0.2.1.3]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.2...0.2.1.3
 [0.2.1.2]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.1...0.2.1.2
