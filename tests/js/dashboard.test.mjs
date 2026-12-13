@@ -22,6 +22,7 @@ const KNOWN_CARDS = new Set([
   "statistics-graph",
   "custom:eg-austria-overview-card",
   "custom:eg-austria-community-card",
+  "custom:eg-austria-row-card",
 ]);
 
 const S = (q) => `eg_austria:home_${q}`;
@@ -70,7 +71,10 @@ const hass = (language, complete = "2026-11-06") => ({
 const EN = hass("en");
 const DE = hass("de-AT");
 
-const cards = (view) => view.sections.flatMap((s) => s.cards);
+const cards = (view) =>
+  view.sections.flatMap((s) => s.cards).flatMap((c) => (c.cards ? [c, ...c.cards] : [c]));
+// The community cards, inside the row card that follows the overview card.
+const communityOf = (view) => view.sections[0].cards[4].cards;
 const graphs = (view) => cards(view).filter((c) => c.type === "statistics-graph");
 const titles = (view) => graphs(view).map((c) => c.title);
 const headings = (view) =>
@@ -104,8 +108,7 @@ test("layout: status row and picker with own cards, picked charts, 12 months", (
       ["custom:eg-austria-status-card", "full"],
       ["energy-date-selection", "full"],
       ["custom:eg-austria-overview-card", "full"],
-      ["custom:eg-austria-community-card", 24],
-      ["custom:eg-austria-community-card", 24],
+      ["custom:eg-austria-row-card", "full"],
     ]
   );
 });
@@ -214,7 +217,9 @@ test("overview card: splits from the statistics, cut at Data complete until", ()
 
 test("community cards: fed in and drawn as a share of all feed-in and import", () => {
   const view = buildView(entry(), EN);
-  const [beg, eeg] = view.sections[0].cards.slice(4);
+  const [beg, eeg] = communityOf(view);
+  // Inside the row card, without grid options of their own.
+  assert.equal(beg.grid_options, undefined);
   assert.equal(beg.name, "Example BEG");
   assert.equal(beg.color, "#2f7fd1");
   assert.equal(beg.collection_key, COLLECTION);
@@ -240,7 +245,7 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
     ["Fed in"]
   );
   assert.equal(eeg.color, "#2aa876");
-  // Three communities: the odd last card takes the full row.
+  // Three communities: all in the row card (its CSS lets the odd last one span the row).
   const three = buildView(
     entry({
       communities: [...entry().communities, { slug: "x", name: "Example X" }],
@@ -252,8 +257,8 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
     EN
   );
   assert.deepEqual(
-    three.sections[0].cards.slice(4).map((c) => c.grid_options.columns),
-    [24, 24, "full"]
+    communityOf(three).map((c) => c.name),
+    ["Example BEG", "Example EEG", "Example X"]
   );
 });
 
@@ -337,7 +342,8 @@ test("source cards only for sources that are set; meter check follows the picker
 test("German labels", () => {
   const view = buildView(entry(), DE);
   assert.ok(titles(view).includes("Wohin die Einspeisung ging, pro Monat"));
-  const [, , , period, beg] = view.sections[0].cards;
+  const [, , , period] = view.sections[0].cards;
+  const [beg] = communityOf(view);
   assert.equal(period.flows[0].title, "Bezug");
   assert.equal(period.tiles[0].title, "Gesamtverbrauch");
   assert.equal(period.text.until, "bisher, bis {date}");
@@ -535,7 +541,7 @@ test("€: cost and income splits, balance and savings tiles, settled months", (
 });
 
 test("€: community cards get € per row, savings and settled months", () => {
-  const [beg, eeg] = buildView(moneyEntry(), DE).sections[0].cards.slice(4);
+  const [beg, eeg] = communityOf(buildView(moneyEntry(), DE));
   assert.deepEqual(beg.rows[0].settle, [{ slug: "beg", direction: "generation" }]);
   assert.equal(beg.rows[0].money, S("beg_feed_in_eur"));
   assert.equal(beg.rows[1].money, S("beg_consumption_eur"));
@@ -545,7 +551,7 @@ test("€: community cards get € per row, savings and settled months", () => {
   assert.deepEqual(beg.settled, moneyEntry().settled);
   assert.equal(eeg.rows[0].money, S("eeg_feed_in_eur"));
   // No € statistics: cards as before (no settled map, no € texts).
-  const [old] = buildView(entry(), EN).sections[0].cards.slice(4);
+  const [old] = communityOf(buildView(entry(), EN));
   assert.equal(old.settled, undefined);
   assert.equal(old.text.moneyInfo, undefined);
   assert.equal(buildView(entry(), EN).sections[0].cards[3].settled, undefined);

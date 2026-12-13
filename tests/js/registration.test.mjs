@@ -26,6 +26,7 @@ test("registers the element and the Add dashboard entry", () => {
     "eg-austria-overview-card",
     "eg-austria-community-card",
     "eg-austria-status-card",
+    "eg-austria-row-card",
     "eg-austria-period-card",
   ]) {
     assert.equal(typeof defined.get(tag).prototype.setConfig, "function", tag);
@@ -39,6 +40,42 @@ test("registers the element and the Add dashboard entry", () => {
   old.setConfig({ donuts: [] });
   old.hass = { locale: { language: "de" } };
   assert.match(old.shadowRoot.innerHTML, /Übersichtskarte ersetzt/);
+});
+
+test("row card: one child per card, configured, hass passed on, two per row in CSS", () => {
+  const made = [];
+  globalThis.document = {
+    createElement: (tag) => {
+      const el = { tag, setConfig(c) { this.config = c; } };
+      made.push(el);
+      return el;
+    },
+  };
+  const grid = { children: [], appendChild(el) { this.children.push(el); } };
+  const Row = defined.get("eg-austria-row-card");
+  const row = new Row();
+  row.attachShadow = function () {
+    let html = "";
+    this.shadowRoot = {
+      get innerHTML() { return html; },
+      set innerHTML(v) { html = v; },
+      querySelector: () => grid,
+    };
+  };
+  row.hass = { early: true };
+  row.setConfig({ cards: [{ type: "custom:eg-austria-community-card", name: "A" }, { type: "custom:eg-austria-community-card", name: "B" }] });
+  assert.deepEqual(made.map((e) => [e.tag, e.config.name, e.hass.early]), [
+    ["eg-austria-community-card", "A", true],
+    ["eg-austria-community-card", "B", true],
+  ]);
+  assert.equal(grid.children.length, 2);
+  const later = { later: true };
+  row.hass = later;
+  assert.ok(made.every((e) => e.hass === later));
+  assert.match(row.shadowRoot.innerHTML, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(row.shadowRoot.innerHTML, /@container \(max-width:640px\)/);
+  assert.equal(row.getCardSize(), 2);
+  delete globalThis.document;
 });
 
 test("getCreateSuggestions pre-fills title and icon", async () => {

@@ -22,6 +22,7 @@ const OVERVIEW_TAG = "eg-austria-overview-card";
 const OLD_PERIOD_TAG = "eg-austria-period-card";
 const COMMUNITY_TAG = "eg-austria-community-card";
 const STATUS_TAG = "eg-austria-status-card";
+const ROW_TAG = "eg-austria-row-card";
 const DOCS_URL =
   "https://github.com/magicdude4eva/ha-eg-austria#energy-community-dashboard";
 // A group of houses: members of an energy community sharing their energy.
@@ -525,6 +526,14 @@ const communityCards = (entry, t, collection) =>
     })
     .filter(Boolean);
 
+// The community cards in one row card (#121): two side by side however many
+// dashboard columns the screen has (a half-width card in a 3-column view is
+// two thirds wide), one under the other on a narrow screen.
+const communityRow = (cards) =>
+  cards.length
+    ? { type: `custom:${ROW_TAG}`, cards: cards.map(({ grid_options, ...c }) => c), grid_options: FULL }
+    : null;
+
 const pickerSection = (entry, t, collection) =>
   section(
     [
@@ -532,7 +541,7 @@ const pickerSection = (entry, t, collection) =>
       statusCard(entry, t),
       { type: "energy-date-selection", collection_key: collection, grid_options: FULL },
       overviewCard(entry, t, collection),
-      ...pairs(communityCards(entry, t, collection)),
+      communityRow(communityCards(entry, t, collection)),
     ].filter(Boolean)
   );
 
@@ -909,6 +918,7 @@ h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
 .tile .th{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .tile .th .pct{margin-left:auto;color:var(--secondary-text-color);font-size:.875em;white-space:nowrap}
 .big{font-size:1.5em;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color)}
+.tile:not(.small) .big,.tile:not(.small) .sub{text-align:right}
 .small .big{font-size:1.25em}
 .lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
 .lines .line{display:contents}
@@ -1214,6 +1224,41 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
       this.shadowRoot.innerHTML = html;
     }
   };
+// Row card (#121): its cards in a grid, two per row when there is room,
+// the odd last one across the whole row. Each child gets hass like any card.
+const ROW_STYLE = `<style>
+:host{display:block;height:100%;container-type:inline-size}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ha-section-grid-row-gap,8px) var(--ha-section-grid-column-gap,8px)}
+.grid>:last-child:nth-child(odd){grid-column:1/-1}
+@container (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>`;
+
+export const rowElement = (Base) =>
+  class extends Base {
+    setConfig(config) {
+      this._config = config;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `${ROW_STYLE}<div class="grid"></div>`;
+      const grid = this.shadowRoot.querySelector(".grid");
+      this._cards = (config.cards || []).map((card) => {
+        const el = document.createElement(card.type.replace(/^custom:/, ""));
+        el.setConfig(card);
+        if (this._hass) el.hass = this._hass;
+        grid.appendChild(el);
+        return el;
+      });
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      for (const el of this._cards || []) el.hass = hass;
+    }
+
+    getCardSize() {
+      return 2 * Math.ceil(((this._config && this._config.cards) || []).length / 2);
+    }
+  };
+
 // The old period card (#121): a hint in its place.
 export const replacedCard = (Base) =>
   class extends Base {
@@ -1443,6 +1488,7 @@ if (typeof customElements !== "undefined") {
     }
   }
   if (!customElements.get(STATUS_TAG)) customElements.define(STATUS_TAG, statusElement(HTMLElement));
+  if (!customElements.get(ROW_TAG)) customElements.define(ROW_TAG, rowElement(HTMLElement));
   if (!customElements.get(OLD_PERIOD_TAG)) {
     customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
   }
