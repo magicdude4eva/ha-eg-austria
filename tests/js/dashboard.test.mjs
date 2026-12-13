@@ -23,6 +23,7 @@ const KNOWN_CARDS = new Set([
   "custom:eg-austria-overview-card",
   "custom:eg-austria-community-card",
   "custom:eg-austria-row-card",
+  "custom:eg-austria-chart-card",
 ]);
 
 const S = (q) => `eg_austria:home_${q}`;
@@ -262,39 +263,41 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
   );
 });
 
-test("charts: picked-period split in a pair, 12 months in a pair, fixed colours", () => {
+test("charts: our split chart for the picked period and the last 12 months, fixed colours", () => {
   const view = buildView(entry(), EN);
-  assert.deepEqual(titles(view), [
-    "Where the feed-in went",
-    "Where the import came from",
-    "Where the feed-in went, by month",
-    "Where the import came from, by month",
-  ]);
-  const [pickedFeedIn, pickedImport, monthly] = graphs(view);
-  assert.equal(pickedFeedIn.chart_type, "bar-stack");
-  assert.equal(pickedFeedIn.energy_date_selection, true);
+  const charts = cards(view).filter((c) => c.type === "custom:eg-austria-chart-card");
+  assert.deepEqual(
+    charts.map((c) => c.title),
+    ["Where the feed-in went", "Where the import came from", "Where the feed-in went", "Where the import came from"]
+  );
+  const [pickedFeedIn, pickedImport, monthly] = charts;
   assert.equal(pickedFeedIn.collection_key, COLLECTION);
+  assert.equal(pickedFeedIn.months, undefined);
+  assert.equal(pickedFeedIn.complete_until, COMPLETE);
   // Charts sit in row cards, without grid options of their own.
   assert.equal(pickedFeedIn.grid_options, undefined);
-  assert.equal(monthly.period, "month");
-  assert.equal(monthly.days_to_show, 365);
-  assert.equal(monthly.energy_date_selection, undefined);
-  assert.equal(monthly.grid_options, undefined);
-  assert.deepEqual(monthly.entities, [
-    { entity: S("beg_generation_to_community"), name: "Example BEG", color: "#2f7fd1" },
-    { entity: S("eeg_generation_to_community"), name: "Example EEG", color: "#2aa876" },
-    { entity: S("generation_to_surplus"), name: "Surplus buyer", color: "#e0a030" },
+  assert.equal(monthly.months, 12);
+  assert.equal(monthly.collection_key, undefined);
+  assert.deepEqual(monthly.parts, [
+    { statistic: S("beg_generation_to_community"), name: "Example BEG", color: "#2f7fd1", share: true },
+    { statistic: S("eeg_generation_to_community"), name: "Example EEG", color: "#2aa876", share: true },
+    { statistic: S("generation_to_surplus"), name: "Surplus buyer", color: "#e0a030", share: false },
   ]);
-  // The meter total is not stacked with its parts.
-  assert.ok(!monthly.entities.some((e) => e.entity === S("generation")));
+  // The meter total is not a part: it fills the days after the cutoff.
+  assert.equal(monthly.total, S("generation"));
+  assert.equal(pickedImport.total, S("consumption"));
+  assert.equal(pickedFeedIn.text.say, "{pct} to communities");
+  assert.equal(pickedImport.text.say, "{pct} from communities");
   // A community without the statistic is left out.
   assert.deepEqual(
-    pickedImport.entities.map((e) => [e.name, e.color]),
+    pickedImport.parts.map((p) => [p.name, p.color]),
     [
       ["Example BEG", "#2f7fd1"],
       ["Supplier", "#9aa3ad"],
     ]
   );
+  // No core statistics-graph left for the splits.
+  assert.ok(!graphs(view).some((g) => /^Where/.test(g.title)));
 });
 
 test("a single chart still sits in a row card (its CSS spans the row)", () => {
@@ -344,7 +347,7 @@ test("source cards only for sources that are set; meter check follows the picker
 
 test("German labels", () => {
   const view = buildView(entry(), DE);
-  assert.ok(titles(view).includes("Wohin die Einspeisung ging, pro Monat"));
+  assert.ok(cards(view).some((c) => c.title === "Wohin die Einspeisung ging" && c.text.by.month === "pro Monat"));
   const [, , , period] = view.sections[0].cards;
   const [beg] = communityOf(view);
   assert.equal(period.flows[0].title, "Bezug");

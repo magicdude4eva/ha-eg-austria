@@ -27,6 +27,7 @@ test("registers the element and the Add dashboard entry", () => {
     "eg-austria-community-card",
     "eg-austria-status-card",
     "eg-austria-row-card",
+    "eg-austria-chart-card",
     "eg-austria-period-card",
   ]) {
     assert.equal(typeof defined.get(tag).prototype.setConfig, "function", tag);

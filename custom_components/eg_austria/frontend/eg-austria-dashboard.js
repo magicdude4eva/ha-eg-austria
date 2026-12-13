@@ -23,6 +23,7 @@ const OLD_PERIOD_TAG = "eg-austria-period-card";
 const COMMUNITY_TAG = "eg-austria-community-card";
 const STATUS_TAG = "eg-austria-status-card";
 const ROW_TAG = "eg-austria-row-card";
+const CHART_TAG = "eg-austria-chart-card";
 const DOCS_URL =
   "https://github.com/magicdude4eva/ha-eg-austria#energy-community-dashboard";
 // A group of houses: members of an energy community sharing their energy.
@@ -102,6 +103,13 @@ const TEXT = {
     feedInSplit: "Where the feed-in went",
     importSplit: "Where the import came from",
     byMonth: "by month",
+    byDay: "by day",
+    byHour: "by hour",
+    toCommunityShare: "{pct} to communities",
+    chartLate: "from {date}: total only",
+    chartNoSplit: "no community split yet",
+    infoChart:
+      "kWh per day (per hour for a single day, per month for a longer period). Days from Data complete until on have no community split yet: their bar shows only the total, hatched. The legend counts only days with a split, like the tiles.",
     surplusBuyer: "Surplus buyer",
     supplier: "Supplier",
     pvComparison: "PV production, feed-in and communities",
@@ -184,6 +192,13 @@ const TEXT = {
     feedInSplit: "Wohin die Einspeisung ging",
     importSplit: "Woher der Bezug kam",
     byMonth: "pro Monat",
+    byDay: "pro Tag",
+    byHour: "pro Stunde",
+    toCommunityShare: "{pct} an Gemeinschaften",
+    chartLate: "ab {date}: nur Summe",
+    chartNoSplit: "noch ohne Gemeinschaftsaufteilung",
+    infoChart:
+      "kWh pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume). Tage ab Daten vollständig bis haben noch keine Gemeinschaftsaufteilung: ihr Balken zeigt nur die Summe, schraffiert. Die Legende zählt nur Tage mit Aufteilung, wie die Kacheln.",
     surplusBuyer: "Überschussabnehmer",
     supplier: "Lieferant",
     pvComparison: "PV-Erzeugung, Einspeisung und Gemeinschaften",
@@ -300,7 +315,6 @@ const picked = (collection) => ({
   collection_key: collection,
 });
 
-// Half width each on a wide screen; an odd last card takes the full row.
 // Cards two per row in one row card (#121), the odd last one across the
 // row, one per row on a narrow screen. Grid options of a half-width card
 // can't do that: in a 3-column view a 24-column card is two thirds wide.
@@ -555,51 +569,63 @@ const graph = (title, entities, options) => ({
 
 const MONTHS = { period: "month", days_to_show: 365 };
 
-const splitSeries = (entry, quantity, rest, restName, restColor) =>
-  series([
-    ...entry.communities.map((c, i) => [
-      (entry.community_statistics[c.slug] || {})[quantity],
-      c.name,
-      communityColor(i),
-    ]),
-    [entry.statistics[rest], restName, restColor],
-  ]);
+// The parts of a split: one per community (shares), then the rest.
+const splitParts = (entry, quantity, rest, restName, restColor) =>
+  [
+    ...entry.communities.map((c, i) => ({
+      statistic: (entry.community_statistics[c.slug] || {})[quantity],
+      name: c.name,
+      color: communityColor(i),
+      share: true,
+    })),
+    { statistic: entry.statistics[rest], name: restName, color: restColor, share: false },
+  ].filter((p) => p.statistic);
 
 const splits = (entry, t) =>
   [
     [
       t.feedInSplit,
-      splitSeries(
-        entry,
-        "generation_to_community",
-        "generation_to_surplus",
-        t.surplusBuyer,
-        COLORS.surplus
-      ),
+      splitParts(entry, "generation_to_community", "generation_to_surplus", t.surplusBuyer, COLORS.surplus),
+      t.toCommunityShare,
+      "generation",
     ],
     [
       t.importSplit,
-      splitSeries(
-        entry,
-        "consumption_from_community",
-        "consumption_from_supplier",
-        t.supplier,
-        COLORS.supplier
-      ),
+      splitParts(entry, "consumption_from_community", "consumption_from_supplier", t.supplier, COLORS.supplier),
+      t.fromCommunities,
+      "consumption",
     ],
-  ].filter(([, items]) => items.length);
+  ].filter(([, parts]) => parts.length);
+
+const chartCard = (entry, t, title, parts, say, total, source) => ({
+  type: `custom:${CHART_TAG}`,
+  title,
+  ...source,
+  total: entry.statistics[total] || null,
+  complete_until: entry.entities.data_complete_until || null,
+  parts,
+  text: {
+    say,
+    total: t.total,
+    late: t.chartLate,
+    noSplit: t.chartNoSplit,
+    noData: t.noData,
+    info: t.infoChart,
+    by: { hour: t.byHour, day: t.byDay, month: t.byMonth },
+  },
+});
 
 // The split for the picked period (by day for a month, by hour for a day).
 const pickedChartsSection = (entry, t, collection) => {
-  const cards = splits(entry, t).map(([title, items]) =>
-    graph(title, items, { chart_type: "bar-stack", ...picked(collection) })
+  const cards = splits(entry, t).map(([title, parts, say, total]) =>
+    chartCard(entry, t, title, parts, say, total, { collection_key: collection })
   );
   return cards.length ? section([rowCard(cards)]) : null;
 };
 
 const monthChartsSection = (entry, t) => {
-  const cards = splits(entry, t).map(([title, items]) =>
-    graph(`${title}, ${t.byMonth}`, items, { chart_type: "bar-stack", ...MONTHS })
+  const cards = splits(entry, t).map(([title, parts, say, total]) =>
+    chartCard(entry, t, title, parts, say, total, { months: 12 })
   );
   return cards.length ? section([heading(t.last12), rowCard(cards)]) : null;
 };
@@ -1227,6 +1253,398 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
       this.shadowRoot.innerHTML = html;
     }
   };
+// --- Split chart (#121) ------------------------------------------------------
+//
+// Our own stacked bar chart in plain SVG for the two splits, coloured like
+// the tiles: one bar per hour (a picked day), per day (up to two months) or
+// per month. Values come by hour or by day, so each day is either before
+// "Data complete until" (community split known: coloured) or after it (only
+// the total: hatched); a month bar can have both. The legend counts only
+// days with a split, so it matches the tiles.
+
+const HOUR = 36e5;
+
+export const chartUnit = (start, end) => {
+  const span = end - start;
+  return span <= 2 * DAY ? "hour" : span <= 62 * DAY ? "day" : "month";
+};
+
+const nextBucket = (d, unit) =>
+  unit === "hour"
+    ? new Date(+d + HOUR)
+    : unit === "day"
+      ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+      : new Date(d.getFullYear(), d.getMonth() + 1, 1);
+
+// { unit, cutoff, buckets: [{ start, end, values (per part, null = none), late }] }
+export const chartData = (config, stats, start, end, cutoff) => {
+  const unit = chartUnit(start, end);
+  const starts = [];
+  for (let d = start; d < end && starts.length < 400; d = nextBucket(d, unit)) starts.push(d);
+  const buckets = starts.map((s, i) => ({
+    start: s,
+    end: starts[i + 1] || end,
+    values: config.parts.map(() => null),
+    late: 0,
+  }));
+  // The split statistics end at the cutoff; after it only the meter total
+  // (`config.total`) has values, shown hatched.
+  const each = (statistic, fn) => {
+    for (const row of (stats && statistic && stats[statistic]) || []) {
+      if (typeof row.change !== "number") continue;
+      const at = typeof row.start === "number" ? row.start : Date.parse(row.start);
+      const b = buckets.find((x) => at >= +x.start && at < +x.end);
+      if (b) fn(b, row.change, Boolean(cutoff && at >= +cutoff));
+    }
+  };
+  config.parts.forEach((part, j) =>
+    each(part.statistic, (b, v, late) => {
+      if (!late) b.values[j] = (b.values[j] || 0) + v;
+    })
+  );
+  each(config.total, (b, v, late) => {
+    if (late) b.late += v;
+  });
+  return { unit, cutoff, buckets };
+};
+
+export const fetchSeries = async (hass, ids, start, end, period) => {
+  try {
+    const result = await hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      statistic_ids: [...new Set(ids)],
+      period,
+      types: ["change"],
+      units: { energy: "kWh" },
+    });
+    return result || {};
+  } catch (err) {
+    return {};
+  }
+};
+
+// A step of 1, 2, 2.5 or 5 times a power of ten: four or five grid lines.
+export const niceStep = (max) => {
+  if (!(max > 0)) return 1;
+  const raw = max / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+};
+
+const pos = (v) => Math.max(v || 0, 0);
+const f1 = (v) => (Math.round(v * 10) / 10).toString();
+
+const bucketLabel = (b, unit, lang, long) => {
+  const time = (d) => d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  if (unit === "hour") {
+    return long
+      ? `${b.start.toLocaleDateString(lang, { day: "numeric", month: "short" })}, ${time(b.start)}–${time(b.end)}`
+      : time(b.start);
+  }
+  if (unit === "day") {
+    return b.start.toLocaleDateString(
+      lang,
+      long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" }
+    );
+  }
+  return b.start.toLocaleDateString(lang, long ? { month: "long", year: "numeric" } : { month: "short" });
+};
+
+const lateText = (config, data, lang) =>
+  config.text.late.replace(
+    "{date}",
+    data.cutoff ? data.cutoff.toLocaleDateString(lang, { day: "numeric", month: "short" }) : ""
+  );
+
+// The tooltip for one bar: every part, the days without a split, the total
+// and the communities' share of the split part.
+export const chartTip = (config, data, i, lang) => {
+  const t = config.text;
+  const b = data.buckets[i];
+  const color = config.parts[config.parts.length - 1].color;
+  const rows = config.parts
+    .map((p, j) =>
+      b.values[j] === null
+        ? ""
+        : `<div class="l"><i class="dot" style="background:${p.color}"></i><span>${escapeHtml(p.name)}</span><span class="v">${kwh(lang, b.values[j])}</span></div>`
+    )
+    .join("");
+  const late =
+    b.late > 0
+      ? `<div class="l"><i class="dot hatch" style="--c:${color}"></i><span>${escapeHtml(t.noSplit)}</span><span class="v">${kwh(lang, b.late)}</span></div>`
+      : "";
+  const split = b.values.reduce((s, v) => s + pos(v), 0);
+  const share = config.parts.reduce((s, p, j) => s + (p.share ? pos(b.values[j]) : 0), 0);
+  if (!rows && !late) return "";
+  const sum =
+    `<div class="l sum"><span>${escapeHtml(t.total)}</span><span class="v">${kwh(lang, split + pos(b.late))}${
+          split > 0 ? ` · ${escapeHtml(t.say.replace("{pct}", percent(lang, share, split)))}` : ""
+        }</span></div>`;
+  return `<div class="t">${escapeHtml(bucketLabel(b, data.unit, lang, true))}</div>${rows}${late}${sum}`;
+};
+
+const CHART_STYLE = `<style>
+:host{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.875em;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{color:var(--primary-text-color);font-weight:500}
+.hatch{background:repeating-linear-gradient(135deg,var(--c) 0 2px,transparent 2px 5px)}
+.plot{position:relative}
+.plot svg{display:block}
+.plot text{fill:var(--secondary-text-color);font-size:11px;font-family:inherit}
+.grid line{stroke:var(--divider-color)}
+.cut{stroke:var(--secondary-text-color);stroke-dasharray:3 3}
+.after{fill:var(--divider-color);opacity:.35}
+.hit{fill:transparent}
+svg.hover .b{opacity:.45}
+svg.hover .b.on{opacity:1}
+.tip{position:absolute;top:4px;pointer-events:none;background:var(--card-background-color,var(--ha-card-background,#222));color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 10px;font-size:.85em;box-shadow:0 4px 14px rgba(0,0,0,.3);min-width:170px;font-variant-numeric:tabular-nums;z-index:2}
+.tip[hidden]{display:none}
+.tip .t{font-weight:500;margin-bottom:4px}
+.tip .l{display:flex;gap:8px;align-items:center}
+.tip .v{margin-left:auto;padding-left:12px;white-space:nowrap}
+.tip .sum{border-top:1px solid var(--divider-color);margin-top:4px;padding-top:4px;color:var(--secondary-text-color)}
+</style>`;
+
+export const renderChart = (config, data, period, lang, width = 600) => {
+  const t = config.text;
+  const meta = [config.months ? null : periodTitle(period.start, period.end, lang), t.by[data.unit]]
+    .filter(Boolean)
+    .join(" · ");
+  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(meta)}</span></div>`;
+  const info = infoIcon([t.info]);
+  const wrap = (body) => `${STYLE}${CHART_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
+  const { buckets } = data;
+  if (!buckets.some((b) => b.late > 0 || b.values.some((v) => v))) {
+    return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
+  }
+  const lateColor = config.parts[config.parts.length - 1].color;
+  const sums = config.parts.map((_, j) => buckets.reduce((s, b) => s + pos(b.values[j]), 0));
+  const total = sums.reduce((a, b) => a + b, 0);
+  const late = buckets.reduce((s, b) => s + pos(b.late), 0);
+  const legend = `<div class="legend">${(total > 0 ? config.parts : [])
+    .map(
+      (p, j) =>
+        `<span><i class="dot" style="background:${p.color}"></i>${escapeHtml(p.name)} <b>${kwh(lang, sums[j])}</b> ${percent(lang, sums[j], total)}</span>`
+    )
+    .join("")}${late > 0 ? `<span><i class="dot hatch" style="--c:${lateColor}"></i>${escapeHtml(lateText(config, data, lang))}</span>` : ""}</div>`;
+
+  const W = Math.max(Math.round(width), 240);
+  const H = 220;
+  const L = 40;
+  const R = 4;
+  const T = 8;
+  const B = 22;
+  const n = buckets.length;
+  const cw = (W - L - R) / n;
+  const bw = Math.max(Math.min(cw * 0.66, 32), 1);
+  const tops = buckets.map((b) => b.values.reduce((s, v) => s + pos(v), 0) + pos(b.late));
+  const step = niceStep(Math.max(...tops));
+  const max = Math.max(step, Math.ceil(Math.max(...tops) / step - 1e-9) * step);
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const num = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+  let grid = "";
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${num.format(v)}</text>`;
+  }
+  // From the first bucket after the cutoff on: a shaded area and a line.
+  const k = data.cutoff ? buckets.findIndex((b) => b.start >= data.cutoff) : -1;
+  const after =
+    k >= 0
+      ? `<rect class="after" x="${f1(L + k * cw)}" y="${T}" width="${f1(W - R - L - k * cw)}" height="${H - T - B}"/>${
+          k > 0 ? `<line class="cut" x1="${f1(L + k * cw)}" x2="${f1(L + k * cw)}" y1="${T}" y2="${H - B}"/>` : ""
+        }`
+      : "";
+  const bars = buckets
+    .map((b, i) => {
+      const x = L + i * cw + (cw - bw) / 2;
+      const segs = [];
+      let base = 0;
+      b.values.forEach((v, j) => {
+        if (pos(v) > 0) {
+          segs.push([base, v, config.parts[j].color]);
+          base += v;
+        }
+      });
+      if (b.late > 0) segs.push([base, b.late, "url(#late)"]);
+      return `<g class="b" data-i="${i}">${segs
+        .map(([b0, v, fill], s) => {
+          const top = y(b0 + v);
+          const h = Math.max(y(b0) - top - (s < segs.length - 1 ? 0.5 : 0), 0);
+          return `<rect x="${f1(x)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}"${s === segs.length - 1 ? ' rx="2"' : ""} fill="${fill}"/>`;
+        })
+        .join("")}</g>`;
+    })
+    .join("");
+  const every = Math.ceil(n / Math.max(2, Math.floor((W - L) / 56)));
+  const labels = buckets
+    .map((b, i) =>
+      i % every
+        ? ""
+        : `<text x="${f1(L + i * cw + cw / 2)}" y="${H - 6}" text-anchor="middle">${escapeHtml(bucketLabel(b, data.unit, lang, false))}</text>`
+    )
+    .join("");
+  const hits = buckets
+    .map((_, i) => `<rect class="hit" data-i="${i}" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>`)
+    .join("");
+  const pattern = `<defs><pattern id="late" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${lateColor}" fill-opacity=".3"/><line x1="0" y1="0" x2="0" y2="5" stroke="${lateColor}" stroke-width="2"/></pattern></defs>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}">${pattern}<g class="grid">${grid}</g>${after}${bars}${labels}${hits}</svg>`;
+  return wrap(`${legend}<div class="plot">${svg}<div class="tip" hidden></div></div>`);
+};
+
+export const chartCardIds = (config) => [...config.parts.map((p) => p.statistic), config.total].filter(Boolean);
+
+// The element: follows the date picker like the other cards (or shows the
+// last `months` months), fetches by hour or day, redraws at its own width.
+export const chartElement = (Base) =>
+  class extends Base {
+    setConfig(config) {
+      this._config = config;
+      this._key = null;
+      this._sync();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._sync();
+    }
+
+    connectedCallback() {
+      this._connected = true;
+      if (!this._resizer && typeof ResizeObserver !== "undefined") {
+        this._resizer = new ResizeObserver(() => this._resize());
+        this._resizer.observe(this);
+      }
+      this._sync();
+    }
+
+    disconnectedCallback() {
+      this._connected = false;
+      if (this._unsub) this._unsub();
+      this._unsub = null;
+      this._collection = null;
+      this._key = null;
+      clearTimeout(this._retry);
+      this._retry = null;
+      if (this._resizer) this._resizer.disconnect();
+      this._resizer = null;
+    }
+
+    getCardSize() {
+      return 5;
+    }
+
+    _range() {
+      const now = new Date();
+      if (this._config.months) {
+        return {
+          start: new Date(now.getFullYear(), now.getMonth() - this._config.months + 1, 1),
+          end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+        };
+      }
+      if (!this._collection) {
+        const collection = pickerCollection(this._hass, this._config.collection_key);
+        if (collection) {
+          this._collection = collection;
+          try {
+            const unsub = collection.subscribe(() => this._sync());
+            this._unsub = typeof unsub === "function" ? unsub : null;
+          } catch (err) {
+            // Changed frontend: keep the period it has now.
+          }
+        } else if (!this._retry && (this._tries = (this._tries || 0) + 1) <= 20) {
+          this._retry = setTimeout(() => {
+            this._retry = null;
+            this._sync();
+          }, 500);
+        }
+      }
+      const c = this._collection;
+      if (c && c.start instanceof Date) {
+        return {
+          start: c.start,
+          end: c.end || new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+        };
+      }
+      return currentMonth(now);
+    }
+
+    _sync() {
+      if (!this._hass || !this._config || !this._connected) return;
+      const { start, end } = this._range();
+      const cutoff = completeCutoff(this._hass, this._config.complete_until);
+      const lang = language(this._hass);
+      const key = `${+start}|${+end}|${cutoff ? +cutoff : ""}|${lang}`;
+      if (key === this._key) return;
+      this._key = key;
+      const now = new Date();
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const until = end < tomorrow ? end : tomorrow;
+      const by = chartUnit(start, end) === "hour" ? "hour" : "day";
+      const load =
+        until > start
+          ? fetchSeries(this._hass, chartCardIds(this._config), start, until, by)
+          : Promise.resolve({});
+      load.then((stats) => {
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._period = { start, end };
+        this._data = chartData(this._config, stats, start, end, cutoff);
+        this._draw();
+      });
+    }
+
+    _resize() {
+      const width = this.clientWidth;
+      if (width && Math.abs(width - (this._width || 0)) > 4) {
+        this._width = width;
+        this._draw();
+      }
+    }
+
+    _draw() {
+      if (!this._data) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const width = this._width ? this._width - 32 : 600;
+      this.shadowRoot.innerHTML = renderChart(this._config, this._data, this._period, this._lang, width);
+      const svg = this.shadowRoot.querySelector("svg");
+      const tip = this.shadowRoot.querySelector(".tip");
+      if (!svg || !tip) return;
+      const hide = () => {
+        svg.classList.remove("hover");
+        for (const g of svg.querySelectorAll(".b.on")) g.classList.remove("on");
+        tip.hidden = true;
+      };
+      const show = (ev) => {
+        const hit = ev.target;
+        if (!hit || !hit.dataset || hit.dataset.i === undefined) return;
+        const i = Number(hit.dataset.i);
+        const html = chartTip(this._config, this._data, i, this._lang);
+        if (!html) {
+          hide();
+          return;
+        }
+        svg.classList.add("hover");
+        for (const g of svg.querySelectorAll(".b.on")) g.classList.remove("on");
+        const bar = svg.querySelector(`.b[data-i="${i}"]`);
+        if (bar) bar.classList.add("on");
+        tip.innerHTML = html;
+        tip.hidden = false;
+        const x = Number(hit.getAttribute("x"));
+        const w = Number(hit.getAttribute("width"));
+        const room = svg.clientWidth || Number(svg.getAttribute("width"));
+        const right = x + w + 8;
+        tip.style.left = `${right + tip.offsetWidth <= room ? right : Math.max(x - 8 - tip.offsetWidth, 0)}px`;
+      };
+      svg.addEventListener("pointerover", show);
+      svg.addEventListener("pointerdown", show);
+      svg.addEventListener("pointerleave", hide);
+    }
+  };
+
 // Row card (#121): its cards in a grid, two per row when there is room,
 // the odd last one across the whole row. Each child gets hass like any card.
 const ROW_STYLE = `<style>
@@ -1521,6 +1939,7 @@ if (typeof customElements !== "undefined") {
   }
   if (!customElements.get(STATUS_TAG)) customElements.define(STATUS_TAG, statusElement(HTMLElement));
   if (!customElements.get(ROW_TAG)) customElements.define(ROW_TAG, rowElement(HTMLElement));
+  if (!customElements.get(CHART_TAG)) customElements.define(CHART_TAG, chartElement(HTMLElement));
   if (!customElements.get(OLD_PERIOD_TAG)) {
     customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
   }

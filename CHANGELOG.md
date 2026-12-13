@@ -15,7 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the previous period), plus total consumption, PV, the **community balance**
   (income minus cost) and savings vs the supplier. The community cards sit two
   per row in one row card on any screen with room for them, and so do the
-  chart pairs (before, a 3-column view made each two thirds wide). A taken-control dashboard shows a hint in
+  chart pairs (before, a 3-column view made each two thirds wide). The two
+  split charts (picked period and last 12 months) are now our own SVG bar
+  chart: the tiles' colours, kWh and share per part in the legend, one tooltip
+  per bar, and days after *Data complete until* hatched with the meter total
+  instead of looking like 100 % surplus or supplier. A taken-control dashboard shows a hint in
   place of the old period card (#121).
 
 ## [0.2.2] - 2026-12-04
