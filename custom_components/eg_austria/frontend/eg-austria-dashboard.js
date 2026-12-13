@@ -108,6 +108,12 @@ const TEXT = {
     toCommunityShare: "{pct} to communities",
     chartLate: "from {date}: total only",
     chartNoSplit: "no community split yet",
+    chartNoData: "No data for this period.",
+    chartDiff: "Your source vs metered: {pct}",
+    infoCheck:
+      "Metered values from EG Austria next to your own source, per day (per hour for a single day, per month for a longer period). They usually agree within about 1 %; the legend shows the difference over the whole period, the tooltip per bar.",
+    infoPvChart:
+      "By month: PV production from your source, the metered feed-in and what the communities took. PV minus feed-in is what you used yourself. The community part counts only up to Data complete until.",
     infoChart:
       "kWh per day (per hour for a single day, per month for a longer period). Days from Data complete until on have no community split yet: their bar shows only the total, hatched. The legend counts only days with a split, like the tiles.",
     surplusBuyer: "Surplus buyer",
@@ -197,6 +203,12 @@ const TEXT = {
     toCommunityShare: "{pct} an Gemeinschaften",
     chartLate: "ab {date}: nur Summe",
     chartNoSplit: "noch ohne Gemeinschaftsaufteilung",
+    chartNoData: "Keine Daten für diesen Zeitraum.",
+    chartDiff: "Deine Quelle zu gemessen: {pct}",
+    infoCheck:
+      "Gemessene Werte von EG Austria neben deiner eigenen Quelle, pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume). Meist stimmen sie auf etwa 1 % überein; die Legende zeigt die Abweichung über den ganzen Zeitraum, der Tooltip pro Balken.",
+    infoPvChart:
+      "Pro Monat: PV-Erzeugung deiner Quelle, die gemessene Einspeisung und was die Gemeinschaften übernommen haben. PV minus Einspeisung ist dein Eigenverbrauch. Der Gemeinschaftsanteil zählt nur bis Daten vollständig bis.",
     infoChart:
       "kWh pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume). Tage ab Daten vollständig bis haben noch keine Gemeinschaftsaufteilung: ihr Balken zeigt nur die Summe, schraffiert. Die Legende zählt nur Tage mit Aufteilung, wie die Kacheln.",
     surplusBuyer: "Überschussabnehmer",
@@ -553,22 +565,6 @@ const pickerSection = (entry, t, collection) =>
 
 // --- Charts ---------------------------------------------------------------
 
-// One statistics-graph series per existing statistic id.
-const series = (items) =>
-  items
-    .filter(([id]) => Boolean(id))
-    .map(([entity, name, color]) => ({ entity, name, color }));
-
-const graph = (title, entities, options) => ({
-  type: "statistics-graph",
-  title,
-  entities,
-  stat_types: ["change"],
-  ...options,
-});
-
-const MONTHS = { period: "month", days_to_show: 365 };
-
 // The parts of a split: one per community (shares), then the rest.
 const splitParts = (entry, quantity, rest, restName, restColor) =>
   [
@@ -630,44 +626,63 @@ const monthChartsSection = (entry, t) => {
   return cards.length ? section([heading(t.last12), rowCard(cards)]) : null;
 };
 
+// Own sources (#121): the same chart with bars side by side. Metered and
+// source values agree within about 1 %, so the check charts also show the
+// difference.
+const groupCard = (entry, t, title, parts, source, info, compare) => ({
+  type: `custom:${CHART_TAG}`,
+  title,
+  ...source,
+  group: true,
+  ...(compare ? { compare: true } : {}),
+  parts: parts
+    .filter(([statistic]) => statistic)
+    .map(([statistic, name, color]) => ({ statistic, name, color, share: false })),
+  text: {
+    noData: t.chartNoData,
+    info,
+    diff: t.chartDiff,
+    by: { hour: t.byHour, day: t.byDay, month: t.byMonth },
+  },
+});
+
 const checksSection = (entry, t, collection) => {
   const s = entry.statistics;
   const src = entry.sources;
   const cards = [];
   if (src.pv) {
     cards.push(
-      graph(
+      groupCard(
+        entry,
+        t,
         t.pvComparison,
-        series([
+        [
           [src.pv, t.pv, COLORS.pv],
           [s.generation, t.meteredFeedIn, COLORS.meterTotal],
           [s.generation_to_community, t.toCommunities, COLORS.communities[0]],
-        ]),
-        { chart_type: "bar", ...MONTHS }
+        ],
+        { months: 12 },
+        t.infoPvChart
       )
     );
   }
-  // Metered and source values agree within about 1 %, so two lines lie on
-  // top of each other: grouped bars in two colours keep both visible.
   for (const [source, metered, title, mine, theirs] of [
     [src.feed_in, s.generation, t.feedInCheck, t.yourFeedIn, t.meteredFeedIn],
-    [
-      src.grid_consumption,
-      s.consumption,
-      t.consumptionCheck,
-      t.yourConsumption,
-      t.meteredConsumption,
-    ],
+    [src.grid_consumption, s.consumption, t.consumptionCheck, t.yourConsumption, t.meteredConsumption],
   ]) {
     if (source && metered) {
       cards.push(
-        graph(
+        groupCard(
+          entry,
+          t,
           title,
-          series([
+          [
             [metered, theirs, COLORS.metered],
             [source, mine, COLORS.source],
-          ]),
-          { chart_type: "bar", ...picked(collection) }
+          ],
+          { collection_key: collection },
+          t.infoCheck,
+          true
         )
       );
     }
@@ -1277,8 +1292,10 @@ const nextBucket = (d, unit) =>
       : new Date(d.getFullYear(), d.getMonth() + 1, 1);
 
 // { unit, cutoff, buckets: [{ start, end, values (per part, null = none), late }] }
-export const chartData = (config, stats, start, end, cutoff) => {
+export const chartData = (config, stats, start, end, cutoffAt) => {
   const unit = chartUnit(start, end);
+  // Grouped charts (own sources) compare meter values: no cutoff.
+  const cutoff = config.group ? null : cutoffAt;
   const starts = [];
   for (let d = start; d < end && starts.length < 400; d = nextBucket(d, unit)) starts.push(d);
   const buckets = starts.map((s, i) => ({
@@ -1359,6 +1376,15 @@ const lateText = (config, data, lang) =>
     data.cutoff ? data.cutoff.toLocaleDateString(lang, { day: "numeric", month: "short" }) : ""
   );
 
+// "Your source vs metered: +0.8 %" (the second part against the first).
+const diffText = (t, lang, metered, source) =>
+  metered > 0 && typeof source === "number"
+    ? t.diff.replace(
+        "{pct}",
+        `${new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }).format((100 * (source - metered)) / metered)} %`
+      )
+    : "";
+
 // The tooltip for one bar: every part, the days without a split, the total
 // and the communities' share of the split part.
 export const chartTip = (config, data, i, lang) => {
@@ -1376,14 +1402,19 @@ export const chartTip = (config, data, i, lang) => {
     b.late > 0
       ? `<div class="l"><i class="dot hatch" style="--c:${color}"></i><span>${escapeHtml(t.noSplit)}</span><span class="v">${kwh(lang, b.late)}</span></div>`
       : "";
+  if (!rows && !late) return "";
+  const head = `<div class="t">${escapeHtml(bucketLabel(b, data.unit, lang, true))}</div>`;
+  if (config.group) {
+    const d = config.compare ? diffText(t, lang, b.values[0], b.values[1]) : "";
+    return `${head}${rows}${d ? `<div class="l sum"><span>${escapeHtml(d)}</span></div>` : ""}`;
+  }
   const split = b.values.reduce((s, v) => s + pos(v), 0);
   const share = config.parts.reduce((s, p, j) => s + (p.share ? pos(b.values[j]) : 0), 0);
-  if (!rows && !late) return "";
   const sum =
     `<div class="l sum"><span>${escapeHtml(t.total)}</span><span class="v">${kwh(lang, split + pos(b.late))}${
           split > 0 ? ` · ${escapeHtml(t.say.replace("{pct}", percent(lang, share, split)))}` : ""
         }</span></div>`;
-  return `<div class="t">${escapeHtml(bucketLabel(b, data.unit, lang, true))}</div>${rows}${late}${sum}`;
+  return `${head}${rows}${late}${sum}`;
 };
 
 const CHART_STYLE = `<style>
@@ -1428,9 +1459,11 @@ export const renderChart = (config, data, period, lang, width = 600) => {
   const legend = `<div class="legend">${(total > 0 ? config.parts : [])
     .map(
       (p, j) =>
-        `<span><i class="dot" style="background:${p.color}"></i>${escapeHtml(p.name)} <b>${kwh(lang, sums[j])}</b> ${percent(lang, sums[j], total)}</span>`
+        `<span><i class="dot" style="background:${p.color}"></i>${escapeHtml(p.name)} <b>${kwh(lang, sums[j])}</b>${
+          config.group ? "" : ` ${percent(lang, sums[j], total)}`
+        }</span>`
     )
-    .join("")}${late > 0 ? `<span><i class="dot hatch" style="--c:${lateColor}"></i>${escapeHtml(lateText(config, data, lang))}</span>` : ""}</div>`;
+    .join("")}${config.compare && diffText(t, lang, sums[0], sums[1]) ? `<span>${escapeHtml(diffText(t, lang, sums[0], sums[1]))}</span>` : ""}${late > 0 ? `<span><i class="dot hatch" style="--c:${lateColor}"></i>${escapeHtml(lateText(config, data, lang))}</span>` : ""}</div>`;
 
   const W = Math.max(Math.round(width), 240);
   const H = 220;
@@ -1440,8 +1473,11 @@ export const renderChart = (config, data, period, lang, width = 600) => {
   const B = 22;
   const n = buckets.length;
   const cw = (W - L - R) / n;
-  const bw = Math.max(Math.min(cw * 0.66, 32), 1);
-  const tops = buckets.map((b) => b.values.reduce((s, v) => s + pos(v), 0) + pos(b.late));
+  const k = config.parts.length;
+  const bw = Math.max(Math.min(cw * (config.group ? 0.8 : 0.66), config.group ? 12 * k : 32), 1);
+  const tops = buckets.map((b) =>
+    config.group ? Math.max(0, ...b.values.map(pos)) : b.values.reduce((s, v) => s + pos(v), 0) + pos(b.late)
+  );
   const step = niceStep(Math.max(...tops));
   const max = Math.max(step, Math.ceil(Math.max(...tops) / step - 1e-9) * step);
   const y = (v) => T + (H - T - B) * (1 - v / max);
@@ -1451,15 +1487,30 @@ export const renderChart = (config, data, period, lang, width = 600) => {
     grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${num.format(v)}</text>`;
   }
   // From the first bucket after the cutoff on: a shaded area and a line.
-  const k = data.cutoff ? buckets.findIndex((b) => b.start >= data.cutoff) : -1;
+  const c = data.cutoff ? buckets.findIndex((b) => b.start >= data.cutoff) : -1;
   const after =
-    k >= 0
-      ? `<rect class="after" x="${f1(L + k * cw)}" y="${T}" width="${f1(W - R - L - k * cw)}" height="${H - T - B}"/>${
-          k > 0 ? `<line class="cut" x1="${f1(L + k * cw)}" x2="${f1(L + k * cw)}" y1="${T}" y2="${H - B}"/>` : ""
+    c >= 0
+      ? `<rect class="after" x="${f1(L + c * cw)}" y="${T}" width="${f1(W - R - L - c * cw)}" height="${H - T - B}"/>${
+          c > 0 ? `<line class="cut" x1="${f1(L + c * cw)}" x2="${f1(L + c * cw)}" y1="${T}" y2="${H - B}"/>` : ""
         }`
       : "";
+  // Grouped: one thin bar per part side by side.
+  const grouped = (b, i) => {
+    const gap = k > 1 ? Math.min(2, bw / (4 * k)) : 0;
+    const sub = (bw - gap * (k - 1)) / k;
+    const x0 = L + i * cw + (cw - bw) / 2;
+    return config.parts
+      .map((p, j) => {
+        const v = pos(b.values[j]);
+        if (!(v > 0)) return "";
+        const top = y(v);
+        return `<rect x="${f1(x0 + j * (sub + gap))}" y="${f1(top)}" width="${f1(sub)}" height="${f1(y(0) - top)}" rx="1.5" fill="${p.color}"/>`;
+      })
+      .join("");
+  };
   const bars = buckets
     .map((b, i) => {
+      if (config.group) return `<g class="b" data-i="${i}">${grouped(b, i)}</g>`;
       const x = L + i * cw + (cw - bw) / 2;
       const segs = [];
       let base = 0;

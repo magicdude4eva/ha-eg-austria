@@ -128,3 +128,41 @@ test("tooltip: every part, the share of the split, the hatched part; none for an
   assert.doesNotMatch(late, /to communities/);
   assert.equal(chartTip(CONFIG, data, 10, "en"), "");
 });
+
+test("grouped: bars side by side, no cutoff, the difference in legend and tooltip", () => {
+  const GROUP = {
+    title: "Metered vs your feed-in source",
+    group: true,
+    compare: true,
+    parts: [
+      { statistic: "s:metered", name: "Metered feed-in", color: "#0b8fd6", share: false },
+      { statistic: "s:source", name: "Your feed-in source", color: "#7c5cd6", share: false },
+    ],
+    text: {
+      noData: "No data for this period.",
+      info: "Info",
+      diff: "Your source vs metered: {pct}",
+      by: CONFIG.text.by,
+    },
+  };
+  const stats = {
+    "s:metered": [row(day(5, 1), 10), row(day(5, 20), 10)],
+    "s:source": [row(day(5, 1), 9.9), row(day(5, 20), 10.3)],
+  };
+  // The cutoff is ignored: 20 June still counts.
+  const data = chartData(GROUP, stats, day(5, 1), day(6, 1), day(5, 3));
+  assert.deepEqual([data.cutoff, data.buckets[19].values, data.buckets[19].late], [null, [10, 10.3], 0]);
+  const html = renderChart(GROUP, data, { start: day(5, 1), end: day(6, 1) }, "en", 600);
+  assert.match(html, /Metered feed-in <b>20\.0 kWh<\/b><\/span>/);
+  assert.match(html, /Your source vs metered: \+1\.0 %/);
+  assert.doesNotMatch(html, /class="cut"|url\(#late\)/);
+  // Two thin bars in the first day's group.
+  const first = /<g class="b" data-i="0">(.*?)<\/g>/.exec(html)[1];
+  assert.equal((first.match(/<rect /g) || []).length, 2);
+  const tip = chartTip(GROUP, data, 0, "en");
+  assert.match(tip, /Your source vs metered: -1\.0 %/);
+  assert.doesNotMatch(tip, /Total/);
+  // No data at all: the plain message, not the community one.
+  const none = renderChart(GROUP, chartData(GROUP, {}, day(5, 1), day(6, 1), null), { start: day(5, 1), end: day(6, 1) }, "en");
+  assert.match(none, /No data for this period\./);
+});

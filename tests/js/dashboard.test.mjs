@@ -76,7 +76,8 @@ const cards = (view) =>
   view.sections.flatMap((s) => s.cards).flatMap((c) => (c.cards ? [c, ...c.cards] : [c]));
 // The community cards, inside the row card that follows the overview card.
 const communityOf = (view) => view.sections[0].cards[4].cards;
-const graphs = (view) => cards(view).filter((c) => c.type === "statistics-graph");
+// Every chart is our own chart card now (#121).
+const graphs = (view) => cards(view).filter((c) => c.type === "custom:eg-austria-chart-card");
 const titles = (view) => graphs(view).map((c) => c.title);
 const headings = (view) =>
   view.sections.map((s) => (s.cards[0].type === "heading" ? s.cards[0].heading : null));
@@ -297,7 +298,7 @@ test("charts: our split chart for the picked period and the last 12 months, fixe
     ]
   );
   // No core statistics-graph left for the splits.
-  assert.ok(!graphs(view).some((g) => /^Where/.test(g.title)));
+  assert.ok(!cards(view).some((c) => c.type === "statistics-graph"));
 });
 
 test("a single chart still sits in a row card (its CSS spans the row)", () => {
@@ -324,19 +325,18 @@ test("source cards only for sources that are set; meter check follows the picker
   );
   assert.equal(headings(view).at(-1), "Your own sources");
   const pv = graphs(view).find((c) => c.title === "PV production, feed-in and communities");
-  assert.equal(pv.chart_type, "bar");
-  assert.equal(pv.period, "month");
+  // Bars side by side by month, no cutoff, no difference line.
+  assert.deepEqual([pv.group, pv.months, pv.compare, pv.total], [true, 12, undefined, undefined]);
   assert.equal(pv.grid_options, undefined);
   assert.deepEqual(
-    pv.entities.map((e) => e.color),
+    pv.parts.map((p) => p.color),
     ["#f2c94c", "#6c757f", "#2f7fd1"]
   );
   const check = graphs(view).find((c) => c.title === "Metered vs your feed-in source");
-  assert.equal(check.chart_type, "bar");
-  assert.equal(check.energy_date_selection, true);
-  assert.equal(check.grid_options, undefined);
+  assert.deepEqual([check.group, check.compare, check.collection_key], [true, true, COLLECTION]);
+  assert.equal(check.text.diff, "Your source vs metered: {pct}");
   assert.deepEqual(
-    check.entities.map((e) => [e.entity, e.color]),
+    check.parts.map((p) => [p.statistic, p.color]),
     [
       [S("generation"), "#0b8fd6"],
       ["sensor.inverter_feed_in", "#7c5cd6"],
