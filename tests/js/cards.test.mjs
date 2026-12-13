@@ -563,10 +563,10 @@ test("overview card: cost and income tiles, balance and savings, settled or prov
   // Cost, October: A's consumption not settled → provisional, in italics.
   assert.match(html, /<div class="big provisional">€2\.50<\/div><div class="sub">of €10\.00 in total<\/div>/);
   assert.match(html, /title="Communities were 25\.0 % of your energy cost">25\.0 %/);
-  assert.match(html, /<div class="money provisional">provisional<\/div>/);
+  assert.match(html, /<div class="money state provisional"><ha-icon icon="mdi:clock-outline"><\/ha-icon>provisional<\/div>/);
   // Income: A settled, B not → partly settled; 1.60 of 4.50.
   assert.match(html, /<div class="big provisional">€1\.60<\/div><div class="sub">of €4\.50 in total<\/div>/);
-  assert.match(html, /<div class="money provisional">partly settled<\/div>/);
+  assert.match(html, /<div class="money state provisional"><ha-icon icon="mdi:circle-half-full"><\/ha-icon>partly settled<\/div>/);
   // € rows have no kWh details.
   assert.match(html, /<div class="line"><span class="dot" style="background:#e0a030"><\/span><span class="name">Surplus buyer<\/span><span class="v">€2\.90<\/span>/);
   // Balance 4.10 − 2.50, signed; savings signed too.
@@ -582,7 +582,7 @@ test("overview card: cost and income tiles, balance and savings, settled or prov
     clipPeriod({ start: new Date(2030, 8, 1), end: new Date(2030, 9, 1) }, null),
     "en"
   );
-  assert.match(sept, /<div class="money">settled<\/div>/);
+  assert.match(sept, /<div class="money state"><ha-icon icon="mdi:check-circle-outline"><\/ha-icon>settled<\/div>/);
   assert.match(html, /€: provisional until settled\./);
   // No € totals yet: the money tiles and markers stay out.
   const kwhOnly = renderOverviewCard(MONEY_PERIOD, TOTALS, period, "en").split("</style>")[1];
@@ -645,7 +645,9 @@ test("layout: tiles in a grid, community rows share columns", () => {
   assert.match(html, /<div class="tiles"><div class="tile">/);
   assert.match(html, /<div class="tiles"><div class="tile small">/);
   // The value and the line under it sit on the right in every tile.
-  assert.match(html, /\.tile \.big,\.tile \.sub,\.tile\.small \.money\{text-align:right\}/);
+  assert.match(html, /\.tile \.big,\.tile \.sub\{text-align:right\}/);
+  // The state line: centred in the four tiles, on the right in the small ones.
+  assert.match(html, /\.tile\.small \.state\{justify-content:flex-end\}/);
   // The previous period in the four tiles is centred.
   assert.match(html, /\.tile \.prev\{text-align:center\}/);
   const card = renderCommunityCard(COMMUNITY, TOTALS, period, "en");

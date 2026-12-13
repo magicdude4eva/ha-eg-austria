@@ -918,8 +918,10 @@ h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
 .tile .th{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .tile .th .pct{margin-left:auto;color:var(--secondary-text-color);font-size:.875em;white-space:nowrap}
 .big{font-size:1.5em;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color)}
-.tile .big,.tile .sub,.tile.small .money{text-align:right}
+.tile .big,.tile .sub{text-align:right}
 .tile .prev{text-align:center}
+.tile .state{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:-4px;--mdc-icon-size:14px}
+.tile.small .state{justify-content:flex-end}
 .small .big{font-size:1.25em}
 .lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
 .lines .line{display:contents}
@@ -1017,10 +1019,18 @@ const stackBar = (parts, total, lang, unit) =>
     })
     .join("")}</div>`;
 
+// The settlement state under a tile, with an icon (#121): a tick for
+// settled, a half circle for partly settled, a clock for provisional.
+const STATE_ICONS = {
+  settled: "mdi:check-circle-outline",
+  partly: "mdi:circle-half-full",
+  provisional: "mdi:clock-outline",
+};
+
 const markerText = (config, state) => {
   const marker = stateText(config.text, state);
   return marker
-    ? `<div class="money${state !== "settled" ? " provisional" : ""}">${escapeHtml(marker)}</div>`
+    ? `<div class="money state${state !== "settled" ? " provisional" : ""}"><ha-icon icon="${STATE_ICONS[state]}"></ha-icon>${escapeHtml(marker)}</div>`
     : "";
 };
 
