@@ -14,14 +14,12 @@ import {
   segmentDetail,
   settlementState,
   infoIcon,
-  flowCardIds,
   overviewCardIds,
   periodTitle,
   pickerCard,
   pickerCollection,
   periodMonths,
   renderCommunityCard,
-  renderFlowCard,
   renderOverviewCard,
   renderStatusCard,
   statusElement,
@@ -589,7 +587,6 @@ test("overview card: cost and income tiles, balance and savings, settled or prov
   // No € totals yet: the money tiles and markers stay out.
   const kwhOnly = renderOverviewCard(MONEY_PERIOD, TOTALS, period, "en").split("</style>")[1];
   assert.doesNotMatch(kwhOnly, /class="money|€\d|>Cost<|>Income</);
-  assert.doesNotMatch(renderFlowCard(MONEY_PERIOD, TOTALS, period, "en"), />Cost<|>Income</);
   assert.deepEqual(overviewCardIds(MONEY_PERIOD), [
     "s:a_in",
     "s:supplier",
@@ -604,19 +601,6 @@ test("overview card: cost and income tiles, balance and savings, settled or prov
   ]);
   // German number format.
   assert.match(renderOverviewCard(MONEY_PERIOD, MONEY_TOTALS, period, "de"), /2,50\s€/);
-});
-
-test("flow card: one long bar per split, communities' part and share, every part listed", () => {
-  const config = { ...MONEY_PERIOD, title: "Energy and money flows" };
-  const period = clipPeriod(october, new Date(2030, 9, 7));
-  const html = renderFlowCard(config, MONEY_TOTALS, period, "en");
-  assert.match(html, /<h2>Energy and money flows<\/h2><span class="meta">October 2030 · so far, until Oct 6<\/span>/);
-  assert.match(html, /<span class="value" title="Communities covered 25\.0 % of your import">25\.0 kWh · 25\.0 %<\/span>/);
-  assert.match(html, /<span class="value provisional" title="Communities were 25\.0 % of your energy cost">€2\.50 · 25\.0 %<\/span>/);
-  assert.match(html, /<span><span class="dot" style="background:#2aa876"><\/span>B €0\.40<\/span>/);
-  assert.match(html, /<span>of €4\.50 in total<\/span>/);
-  assert.match(renderFlowCard(config, {}, { ...period, empty: true }, "en"), /No community data/);
-  assert.deepEqual(flowCardIds(config), ["s:a_in", "s:supplier", "s:a_cost", "s:supplier_eur", "s:a_income", "s:b_income", "s:surplus_eur"]);
 });
 
 test("community card: € per row, savings, marker next to the period", () => {

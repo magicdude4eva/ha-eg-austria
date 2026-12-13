@@ -21,7 +21,6 @@ const KNOWN_CARDS = new Set([
   "markdown",
   "statistics-graph",
   "custom:eg-austria-overview-card",
-  "custom:eg-austria-flow-card",
   "custom:eg-austria-community-card",
 ]);
 
@@ -105,7 +104,6 @@ test("layout: status row and picker with own cards, picked charts, 12 months", (
       ["custom:eg-austria-status-card", "full"],
       ["energy-date-selection", "full"],
       ["custom:eg-austria-overview-card", "full"],
-      ["custom:eg-austria-flow-card", "full"],
       ["custom:eg-austria-community-card", 24],
       ["custom:eg-austria-community-card", 24],
     ]
@@ -145,9 +143,9 @@ test("status row: short names, Last run and token marked, Energy dashboard link"
   assert.equal(buildView(entry(), DE).sections[0].cards[1].title, "Importstatus");
 });
 
-test("overview and flow cards: splits from the statistics, cut at Data complete until", () => {
+test("overview card: splits from the statistics, cut at Data complete until", () => {
   const view = buildView(entry(), EN);
-  const [card, flow] = view.sections[0].cards.slice(3, 5);
+  const card = view.sections[0].cards[3];
   assert.equal(card.collection_key, COLLECTION);
   assert.equal(card.complete_until, COMPLETE);
   assert.deepEqual(card.text, {
@@ -195,10 +193,6 @@ test("overview and flow cards: splits from the statistics, cut at Data complete 
       say: "{pct} from communities",
     },
   ]);
-  // The flow card: the same splits, its own title.
-  assert.equal(flow.title, "Energy and money flows");
-  assert.deepEqual(flow.flows, card.flows);
-  assert.equal(flow.tiles, undefined);
   // PV tile only with a PV source: used yourself = PV minus metered feed-in.
   const pv = buildView(
     entry({ sources: { feed_in: null, grid_consumption: null, pv: "sensor.pv" } }),
@@ -215,12 +209,12 @@ test("overview and flow cards: splits from the statistics, cut at Data complete 
   });
   // No community statistics: no split has a share, so neither card.
   const none = buildView(entry({ community_statistics: {} }), EN);
-  assert.ok(!cards(none).some((c) => /overview|flow/.test(c.type)));
+  assert.ok(!cards(none).some((c) => /overview/.test(c.type)));
 });
 
 test("community cards: fed in and drawn as a share of all feed-in and import", () => {
   const view = buildView(entry(), EN);
-  const [beg, eeg] = view.sections[0].cards.slice(5);
+  const [beg, eeg] = view.sections[0].cards.slice(4);
   assert.equal(beg.name, "Example BEG");
   assert.equal(beg.color, "#2f7fd1");
   assert.equal(beg.collection_key, COLLECTION);
@@ -258,7 +252,7 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
     EN
   );
   assert.deepEqual(
-    three.sections[0].cards.slice(5).map((c) => c.grid_options.columns),
+    three.sections[0].cards.slice(4).map((c) => c.grid_options.columns),
     [24, 24, "full"]
   );
 });
@@ -343,10 +337,9 @@ test("source cards only for sources that are set; meter check follows the picker
 test("German labels", () => {
   const view = buildView(entry(), DE);
   assert.ok(titles(view).includes("Wohin die Einspeisung ging, pro Monat"));
-  const [, , , period, flow, beg] = view.sections[0].cards;
+  const [, , , period, beg] = view.sections[0].cards;
   assert.equal(period.flows[0].title, "Bezug");
   assert.equal(period.tiles[0].title, "Gesamtverbrauch");
-  assert.equal(flow.title, "Energie- und Geldflüsse");
   assert.equal(period.text.until, "bisher, bis {date}");
   assert.equal(headings(view)[2], "Letzte 12 Monate");
   assert.equal(beg.rows[0].name, "Eingespeist");
@@ -542,7 +535,7 @@ test("€: cost and income splits, balance and savings tiles, settled months", (
 });
 
 test("€: community cards get € per row, savings and settled months", () => {
-  const [beg, eeg] = buildView(moneyEntry(), DE).sections[0].cards.slice(5);
+  const [beg, eeg] = buildView(moneyEntry(), DE).sections[0].cards.slice(4);
   assert.deepEqual(beg.rows[0].settle, [{ slug: "beg", direction: "generation" }]);
   assert.equal(beg.rows[0].money, S("beg_feed_in_eur"));
   assert.equal(beg.rows[1].money, S("beg_consumption_eur"));
@@ -552,7 +545,7 @@ test("€: community cards get € per row, savings and settled months", () => {
   assert.deepEqual(beg.settled, moneyEntry().settled);
   assert.equal(eeg.rows[0].money, S("eeg_feed_in_eur"));
   // No € statistics: cards as before (no settled map, no € texts).
-  const [old] = buildView(entry(), EN).sections[0].cards.slice(5);
+  const [old] = buildView(entry(), EN).sections[0].cards.slice(4);
   assert.equal(old.settled, undefined);
   assert.equal(old.text.moneyInfo, undefined);
   assert.equal(buildView(entry(), EN).sections[0].cards[3].settled, undefined);

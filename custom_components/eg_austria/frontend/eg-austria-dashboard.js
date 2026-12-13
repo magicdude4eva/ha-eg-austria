@@ -9,15 +9,14 @@
 // Layout (#61, #121): the delay banner, the import status in one row (#63),
 // then a date picker that opens on this month. Cards of our own follow the
 // picker: the overview card (tiles for import, feed-in, cost and income with
-// a bar per community, then consumption, PV, community balance and savings),
-// the flow card (the same splits as long bars) and one card per community. The by-day
+// a bar per community, then consumption, PV, community balance and savings)
+// and one card per community. The by-day
 // split and the meter check follow it too; the 12-month charts don't. Charts
 // sit in pairs on a wide screen. With money statistics (#75) both cards show
 // € next to the kWh, marked settled or provisional.
 
 const STRATEGY_TYPE = "eg-austria";
 const OVERVIEW_TAG = "eg-austria-overview-card";
-const FLOW_TAG = "eg-austria-flow-card";
 // Replaced by the overview card in #121; kept so that a dashboard taken
 // over with "Take control" shows a hint instead of an error.
 const OLD_PERIOD_TAG = "eg-austria-period-card";
@@ -72,7 +71,6 @@ const TEXT = {
       "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Each tile shows the communities' part, its share of the total and the previous period; hover a row for the previous period and the best day.",
     infoCost: "Cost: what you paid each community; the rest is your supplier's energy cost (energy only, from your supplier price).",
     infoIncome: "Income: what each community paid you; the rest is your surplus income (from your surplus price).",
-    infoFlows: "The same splits as the tiles, as bars: the communities' part and its share on the right, every part under the bar.",
     costTitle: "Cost",
     incomeTitle: "Income",
     costSay: "Communities were {pct} of your energy cost",
@@ -86,9 +84,8 @@ const TEXT = {
     infoBalance: "Community balance: what the communities paid you minus what you paid them. Negative when you draw more than you feed in.",
     savedVsSupplier: "Saved vs supplier",
     savingsSay: "energy only, no grid fees",
-    flowTitle: "Energy and money flows",
     replaced:
-      "This card was replaced by the overview and flow cards. Remove it, or add the dashboard again to get the new cards.",
+      "This card was replaced by the overview card. Remove it, or add the dashboard again to get the new cards.",
     infoImport: "Import: what each community supplied; the rest came from your supplier.",
     infoFeedIn: "Feed-in: what each community took; the rest went to the surplus buyer.",
     infoPv: "PV: production minus metered feed-in is what you used yourself.",
@@ -155,7 +152,6 @@ const TEXT = {
       "Summen für den gewählten Zeitraum, gezählt bis Daten vollständig bis, damit alle Zahlen dieselben Tage abdecken. Jede Kachel zeigt den Anteil der Gemeinschaften, seinen Prozentsatz und den Vorzeitraum; fahre über eine Zeile für den Vorzeitraum und den besten Tag.",
     infoCost: "Kosten: was du jeder Gemeinschaft bezahlt hast; der Rest sind die Energiekosten beim Lieferanten (nur Energie, aus deinem Lieferantenpreis).",
     infoIncome: "Ertrag: was dir jede Gemeinschaft bezahlt hat; der Rest ist dein Überschuss-Ertrag (aus deinem Überschusspreis).",
-    infoFlows: "Dieselben Aufteilungen wie die Kacheln, als Balken: rechts der Anteil der Gemeinschaften und sein Prozentsatz, unter dem Balken jeder Teil.",
     costTitle: "Kosten",
     incomeTitle: "Ertrag",
     costSay: "Gemeinschaften waren {pct} deiner Energiekosten",
@@ -169,9 +165,8 @@ const TEXT = {
     infoBalance: "Gemeinschafts-Saldo: was dir die Gemeinschaften bezahlt haben minus was du ihnen bezahlt hast. Negativ, wenn du mehr beziehst als einspeist.",
     savedVsSupplier: "Gespart ggü. Lieferant",
     savingsSay: "nur Energie, ohne Netzentgelte",
-    flowTitle: "Energie- und Geldflüsse",
     replaced:
-      "Diese Karte wurde durch die Übersichts- und Flusskarte ersetzt. Entferne sie oder füge das Dashboard neu hinzu, um die neuen Karten zu bekommen.",
+      "Diese Karte wurde durch die Übersichtskarte ersetzt. Entferne sie oder füge das Dashboard neu hinzu, um die neuen Karten zu bekommen.",
     infoImport: "Bezug: was jede Gemeinschaft geliefert hat; der Rest kam vom Lieferanten.",
     infoFeedIn:
       "Einspeisung: was jede Gemeinschaft abgenommen hat; der Rest ging an den Überschussabnehmer.",
@@ -335,7 +330,7 @@ const moneyText = (t) => ({
   partlySettled: t.partlySettled,
 });
 
-// The four splits of the overview and flow cards (#121): import, feed-in,
+// The four splits of the overview card (#121): import, feed-in,
 // cost and income. Each has one part per community and the rest (supplier,
 // surplus buyer); the community parts give the share. Cost and income need
 // € statistics; without them only import and feed-in are shown.
@@ -479,15 +474,6 @@ const overviewCard = (entry, t, collection) => {
   };
 };
 
-const flowCard = (entry, t, collection) => {
-  const list = flows(entry, t);
-  if (!list.length) return null;
-  return {
-    ...pickerCardBase(entry, t, collection, FLOW_TAG, t.infoFlows, FULL),
-    title: t.flowTitle,
-    flows: list,
-  };
-};
 // One small card per community (a meter can be in up to five): kWh fed in
 // and drawn for the picked period, as a share of all feed-in and import.
 const communityCards = (entry, t, collection) =>
@@ -546,7 +532,6 @@ const pickerSection = (entry, t, collection) =>
       statusCard(entry, t),
       { type: "energy-date-selection", collection_key: collection, grid_options: FULL },
       overviewCard(entry, t, collection),
-      flowCard(entry, t, collection),
       ...pairs(communityCards(entry, t, collection)),
     ].filter(Boolean)
   );
@@ -903,7 +888,7 @@ ha-card{position:relative;padding:16px;display:flex;flex-direction:column;gap:14
 ha-tooltip::part(base__popup){margin-top:4px}
 .head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;padding-inline-end:24px}
 h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
-.meta,.empty,.of,.sub,.lines,.prev,.flow .say{color:var(--secondary-text-color);font-size:.875em}
+.meta,.empty,.of,.sub,.lines,.prev{color:var(--secondary-text-color);font-size:.875em}
 .row{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 .dot{width:10px;height:10px;border-radius:3px;flex:none}
 .value{margin-left:auto;padding-left:8px;font-weight:500;white-space:nowrap;text-align:right}
@@ -928,13 +913,6 @@ h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
 .lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
 .lines .line{display:contents}
 .lines .v{text-align:right;white-space:nowrap}
-.flow{display:flex;flex-direction:column;gap:6px;font-variant-numeric:tabular-nums}
-.flow .fh{display:flex;align-items:baseline;gap:8px;font-weight:500}
-.flow .fh .value{font-weight:500}
-.flow .track{height:12px;border-radius:6px}
-.flow .say{display:flex;flex-wrap:wrap;gap:2px 12px}
-.flow .say span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.flows{display:flex;flex-direction:column;gap:18px}
 .neg{color:var(--error-color,#db4437)}
 </style>`;
 const untilText = (config, period, lang) =>
@@ -1099,36 +1077,6 @@ export const renderOverviewCard = (config, totals, period, lang, extra = {}) => 
   return `${STYLE}<ha-card>${info}${untilLine(config, period, lang)}${body}</ha-card>`;
 };
 
-// Flow card (#121): the same four splits as long bars, the community sum and
-// its share on the right, the values per part under the bar.
-export const renderFlowCard = (config, totals, period, lang) => {
-  let body;
-  if (period.empty) {
-    body = `<div class="empty">${escapeHtml(config.text.noData)}</div>`;
-  } else {
-    body = `<div class="flows">${config.flows
-      .map((f) => {
-        const { parts, total, share } = flowValues(f, totals);
-        if (!parts.some((p) => p.share)) return "";
-        const state = flowState(f, config, period);
-        const legend = parts
-          .map(
-            (p) =>
-              `<span><span class="dot" style="background:${p.color}"></span>${escapeHtml(`${p.name} ${unitValue(f.unit, lang, p.value)}`)}</span>`
-          )
-          .join("");
-        const say = f.say.replace("{pct}", percent(lang, share, total));
-        const cls = state && state !== "settled" ? " provisional" : "";
-        return `<div class="flow"><div class="fh"><span class="name">${escapeHtml(f.title)}</span><span class="value${cls}" title="${escapeHtml(say)}">${unitValue(f.unit, lang, share)} · ${percent(lang, share, total)}</span></div>${stackBar(parts, total, lang, f.unit)}<div class="say">${legend}<span>${escapeHtml(config.text.ofTotal.replace("{value}", unitValue(f.unit, lang, total)))}</span></div></div>`;
-      })
-      .join("")}</div>`;
-  }
-  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(
-    [periodTitle(period.start, period.end, lang), untilText(config, period, lang)].filter(Boolean).join(" · ")
-  )}</span></div>`;
-  const info = infoIcon([config.text.info, config.text.moneyInfo]);
-  return `${STYLE}<ha-card>${info}${head}${body}</ha-card>`;
-};
 export const renderCommunityCard = (config, totals, period, lang) => {
   let body;
   if (period.empty) {
@@ -1173,7 +1121,6 @@ export const overviewCardIds = (config) => [
   ...config.flows.flatMap((f) => f.parts.map((p) => p.statistic)),
   ...(config.tiles || []).flatMap((t) => [t.statistic, t.minus, t.part, t.partMinus].filter(Boolean)),
 ];
-export const flowCardIds = (config) => config.flows.flatMap((f) => f.parts.map((p) => p.statistic));
 export const communityCardIds = (config) =>
   config.rows.flatMap((r) => [r.statistic, r.total, r.money, r.saved].filter(Boolean));
 
@@ -1489,7 +1436,6 @@ if (typeof customElements !== "undefined" && !customElements.get(TAG)) {
 if (typeof customElements !== "undefined") {
   for (const [tag, render, ids, size, details] of [
     [OVERVIEW_TAG, renderOverviewCard, overviewCardIds, 6, true],
-    [FLOW_TAG, renderFlowCard, flowCardIds, 4, false],
     [COMMUNITY_TAG, renderCommunityCard, communityCardIds, 2, false],
   ]) {
     if (!customElements.get(tag)) {

@@ -13,9 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **overview card** with tiles for import, feed-in, cost and income (the
   communities' part, its share, a bar and a row per community and the rest,
   the previous period), plus total consumption, PV, the **community balance**
-  (income minus cost) and savings vs the supplier. A new **flow card** shows
-  the same splits as long bars. A taken-control dashboard shows a hint in place
-  of the old period card (#121).
+  (income minus cost) and savings vs the supplier. A taken-control dashboard
+  shows a hint in place of the old period card (#121).
 
 ## [0.2.2] - 2026-12-04
 

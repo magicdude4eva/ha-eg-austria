@@ -24,7 +24,6 @@ test("registers the element and the Add dashboard entry", () => {
   );
   for (const tag of [
     "eg-austria-overview-card",
-    "eg-austria-flow-card",
     "eg-austria-community-card",
     "eg-austria-status-card",
     "eg-austria-period-card",
@@ -39,7 +38,7 @@ test("registers the element and the Add dashboard entry", () => {
   };
   old.setConfig({ donuts: [] });
   old.hass = { locale: { language: "de" } };
-  assert.match(old.shadowRoot.innerHTML, /Übersichts- und Flusskarte ersetzt/);
+  assert.match(old.shadowRoot.innerHTML, /Übersichtskarte ersetzt/);
 });
 
 test("getCreateSuggestions pre-fills title and icon", async () => {
