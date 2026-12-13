@@ -716,6 +716,40 @@ export const completeCutoff = (hass, entity) => {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1) : null;
 };
 
+// Open on the latest month with community shares (#121): the picker starts
+// on this month, which has none for the first two weeks or so. Once per page
+// and collection, and only while it still shows this month (the user's own
+// choice wins), move it to the month of the last complete day. `setPeriod`
+// and `refresh` are what the picker's own buttons call; without them it
+// stays on this month.
+const jumped = new Set();
+
+export const latestShareMonth = (cutoff, now = new Date()) => {
+  const month = currentMonth(now);
+  if (!cutoff || cutoff > month.start) return null;
+  const last = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() - 1);
+  return currentMonth(last);
+};
+
+export const openOnLatestShares = (collection, key, cutoff, now = new Date(), seen = jumped) => {
+  if (!collection || !key || seen.has(key) || !cutoff) return false;
+  seen.add(key);
+  const month = currentMonth(now);
+  const onThisMonth =
+    collection.start instanceof Date &&
+    sameTime(collection.start, month.start) &&
+    (!collection.end || collection.end >= new Date(+month.end - 1000));
+  const target = latestShareMonth(cutoff, now);
+  if (!onThisMonth || !target || typeof collection.setPeriod !== "function") return false;
+  try {
+    collection.setPeriod(target.start, new Date(+target.end - 1));
+    if (typeof collection.refresh === "function") collection.refresh();
+    return true;
+  } catch (err) {
+    return false;
+  }
+};
+
 // The picked period, cut at the cutoff. An open end counts to tomorrow.
 export const clipPeriod = (picked, cutoff, now = new Date()) => {
   const start = picked.start;
@@ -1234,6 +1268,7 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
         }
       }
       const c = this._collection;
+      if (openOnLatestShares(c, this._config.collection_key, completeCutoff(this._hass, this._config.complete_until))) return;
       const picked = c && c.start instanceof Date ? { start: c.start, end: c.end } : currentMonth();
       const period = clipPeriod(picked, completeCutoff(this._hass, this._config.complete_until));
       const lang = language(this._hass);
@@ -1614,6 +1649,9 @@ export const chartElement = (Base) =>
         }
       }
       const c = this._collection;
+      if (openOnLatestShares(c, this._config.collection_key, completeCutoff(this._hass, this._config.complete_until))) {
+        return { start: c.start, end: c.end };
+      }
       if (c && c.start instanceof Date) {
         return {
           start: c.start,

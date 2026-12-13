@@ -166,3 +166,39 @@ test("grouped: bars side by side, no cutoff, the difference in legend and toolti
   const none = renderChart(GROUP, chartData(GROUP, {}, day(5, 1), day(6, 1), null), { start: day(5, 1), end: day(6, 1) }, "en");
   assert.match(none, /No data for this period\./);
 });
+
+test("latest month with shares: the month of the last complete day, only when this month has none", async () => {
+  const { latestShareMonth, openOnLatestShares } = await import(
+    "../../custom_components/eg_austria/frontend/eg-austria-dashboard.js"
+  );
+  const now = new Date(2030, 11, 13);
+  // Data complete until 27 Nov: cutoff 28 Nov, open on November.
+  assert.deepEqual(latestShareMonth(new Date(2030, 10, 28), now), { start: day(10, 1), end: day(11, 1) });
+  // Complete until 30 Nov: cutoff 1 Dec, still November.
+  assert.deepEqual(latestShareMonth(new Date(2030, 11, 1), now), { start: day(10, 1), end: day(11, 1) });
+  // Shares in December already: stay.
+  assert.equal(latestShareMonth(new Date(2030, 11, 5), now), null);
+  assert.equal(latestShareMonth(null, now), null);
+
+  const calls = [];
+  const collection = (start, end) => ({
+    start,
+    end,
+    setPeriod: (a, b) => calls.push(["set", +a, +b]),
+    refresh: () => calls.push(["refresh"]),
+  });
+  const seen = new Set();
+  const thisMonth = collection(day(11, 1), new Date(2031, 0, 1, 0, 0, 0, -1));
+  assert.equal(openOnLatestShares(thisMonth, "k", new Date(2030, 10, 28), now, seen), true);
+  assert.deepEqual(calls, [["set", +day(10, 1), +day(11, 1) - 1], ["refresh"]]);
+  // Once per collection: "Now" afterwards stays on December.
+  assert.equal(openOnLatestShares(thisMonth, "k", new Date(2030, 10, 28), now, seen), false);
+  assert.equal(calls.length, 2);
+  // The user already picked another period: left alone.
+  assert.equal(openOnLatestShares(collection(day(8, 1), day(9, 1)), "k2", new Date(2030, 10, 28), now, seen), false);
+  // Cutoff not known yet: try again later.
+  assert.equal(openOnLatestShares(thisMonth, "k3", null, now, seen), false);
+  assert.ok(!seen.has("k3"));
+  // An older frontend without setPeriod: nothing happens.
+  assert.equal(openOnLatestShares({ start: day(11, 1), end: null }, "k4", new Date(2030, 10, 28), now, seen), false);
+});

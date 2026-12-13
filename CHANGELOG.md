@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per bar, and days after *Data complete until* hatched with the meter total
   instead of looking like 100 % surplus or supplier. *Your own sources* use
   the same chart with bars side by side, and the two meter checks show the
-  difference between your source and the metered value. A taken-control dashboard shows a hint in
+  difference between your source and the metered value. The date picker
+  opens on the latest month with community shares instead of an empty current
+  month. A taken-control dashboard shows a hint in
   place of the old period card (#121).
 
 ## [0.2.2] - 2026-12-04
