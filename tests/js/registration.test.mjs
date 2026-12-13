@@ -78,6 +78,33 @@ test("row card: one child per card, configured, hass passed on, two per row in C
   delete globalThis.document;
 });
 
+test("row card: with HA's card helpers, core cards too, and a rebuild swaps the child", async () => {
+  const listeners = [];
+  const make = (config) => ({
+    config,
+    addEventListener: (name, fn) => listeners.push([name, fn]),
+    replaceWith(next) { this.replacedBy = next; },
+  });
+  globalThis.window = { loadCardHelpers: async () => ({ createCardElement: make }) };
+  const grid = { children: [], appendChild(el) { this.children.push(el); } };
+  const Row = defined.get("eg-austria-row-card");
+  const row = new Row();
+  row.attachShadow = function () {
+    this.shadowRoot = { innerHTML: "", querySelector: () => grid };
+  };
+  row.hass = { h: 1 };
+  await row.setConfig({ cards: [{ type: "statistics-graph", title: "A" }] });
+  assert.equal(grid.children.length, 1);
+  const [first] = grid.children;
+  assert.deepEqual([first.config.type, first.hass.h], ["statistics-graph", 1]);
+  const [[name, rebuild]] = listeners;
+  assert.equal(name, "ll-rebuild");
+  rebuild({ stopPropagation() {} });
+  assert.ok(first.replacedBy && first.replacedBy !== first);
+  assert.equal(first.replacedBy.hass.h, 1);
+  delete globalThis.window;
+});
+
 test("getCreateSuggestions pre-fills title and icon", async () => {
   const cls = defined.get("ll-strategy-dashboard-eg-austria");
   assert.deepEqual(await cls.getCreateSuggestions({ locale: { language: "de" } }), {

@@ -629,7 +629,7 @@ What it shows, one view per EG Austria entry, from top to bottom:
 | Last 12 months | The same two splits by month |
 | Your own sources | With a PV source, PV production vs metered feed-in vs communities by month; with a feed-in or grid consumption source, metered vs your source for the picked period, as bars side by side (the two agree closely, so lines would cover each other) |
 
-Charts sit in pairs on a wide screen and stack on a phone. Each community
+Charts and community cards sit two per row whenever the screen has room (in a 3-column view too) and stack on a phone. Each community
 keeps its colour in every chart (first blue, second green), the surplus buyer
 is amber and the supplier grey. The labels follow your profile language
 (English or German).

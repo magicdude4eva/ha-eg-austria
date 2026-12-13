@@ -274,11 +274,12 @@ test("charts: picked-period split in a pair, 12 months in a pair, fixed colours"
   assert.equal(pickedFeedIn.chart_type, "bar-stack");
   assert.equal(pickedFeedIn.energy_date_selection, true);
   assert.equal(pickedFeedIn.collection_key, COLLECTION);
-  assert.deepEqual(pickedFeedIn.grid_options, { columns: 24 });
+  // Charts sit in row cards, without grid options of their own.
+  assert.equal(pickedFeedIn.grid_options, undefined);
   assert.equal(monthly.period, "month");
   assert.equal(monthly.days_to_show, 365);
   assert.equal(monthly.energy_date_selection, undefined);
-  assert.deepEqual(monthly.grid_options, { columns: 24 });
+  assert.equal(monthly.grid_options, undefined);
   assert.deepEqual(monthly.entities, [
     { entity: S("beg_generation_to_community"), name: "Example BEG", color: "#2f7fd1" },
     { entity: S("eeg_generation_to_community"), name: "Example EEG", color: "#2aa876" },
@@ -296,7 +297,7 @@ test("charts: picked-period split in a pair, 12 months in a pair, fixed colours"
   );
 });
 
-test("an odd last chart takes the full row", () => {
+test("a single chart still sits in a row card (its CSS spans the row)", () => {
   const view = buildView(
     entry({
       statistics: { generation_to_surplus: S("generation_to_surplus") },
@@ -304,8 +305,10 @@ test("an odd last chart takes the full row", () => {
     }),
     EN
   );
-  const only = graphs(view).filter((c) => c.title === "Where the feed-in went");
-  assert.deepEqual(only[0].grid_options, { columns: "full" });
+  const row = view.sections[1].cards[0];
+  assert.equal(row.type, "custom:eg-austria-row-card");
+  assert.deepEqual(row.grid_options, { columns: "full" });
+  assert.deepEqual(row.cards.map((c) => c.title), ["Where the feed-in went"]);
 });
 
 test("source cards only for sources that are set; meter check follows the picker", () => {
@@ -320,7 +323,7 @@ test("source cards only for sources that are set; meter check follows the picker
   const pv = graphs(view).find((c) => c.title === "PV production, feed-in and communities");
   assert.equal(pv.chart_type, "bar");
   assert.equal(pv.period, "month");
-  assert.deepEqual(pv.grid_options, { columns: 24 });
+  assert.equal(pv.grid_options, undefined);
   assert.deepEqual(
     pv.entities.map((e) => e.color),
     ["#f2c94c", "#6c757f", "#2f7fd1"]
@@ -328,7 +331,7 @@ test("source cards only for sources that are set; meter check follows the picker
   const check = graphs(view).find((c) => c.title === "Metered vs your feed-in source");
   assert.equal(check.chart_type, "bar");
   assert.equal(check.energy_date_selection, true);
-  assert.deepEqual(check.grid_options, { columns: 24 });
+  assert.equal(check.grid_options, undefined);
   assert.deepEqual(
     check.entities.map((e) => [e.entity, e.color]),
     [

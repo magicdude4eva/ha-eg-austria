@@ -217,7 +217,6 @@ export const createSuggestions = (hass) => ({ title: text(hass).title, icon: ICO
 // a phone (one 12-column section).
 const MAX_COLUMNS = 4;
 const FULL = { columns: "full" };
-const HALF = { columns: 24 };
 
 const section = (cards, span = MAX_COLUMNS) =>
   cards.length ? { type: "grid", column_span: span, cards } : null;
@@ -302,12 +301,13 @@ const picked = (collection) => ({
 });
 
 // Half width each on a wide screen; an odd last card takes the full row.
-const pairs = (cards) =>
-  cards.map((card, i) => ({
-    ...card,
-    grid_options:
-      i === cards.length - 1 && cards.length % 2 ? FULL : HALF,
-  }));
+// Cards two per row in one row card (#121), the odd last one across the
+// row, one per row on a narrow screen. Grid options of a half-width card
+// can't do that: in a 3-column view a 24-column card is two thirds wide.
+const rowCard = (cards) =>
+  cards.length
+    ? { type: `custom:${ROW_TAG}`, cards: cards.map(({ grid_options, ...c }) => c), grid_options: FULL }
+    : null;
 
 const communityColor = (i) => COLORS.communities[i % COLORS.communities.length];
 
@@ -526,14 +526,6 @@ const communityCards = (entry, t, collection) =>
     })
     .filter(Boolean);
 
-// The community cards in one row card (#121): two side by side however many
-// dashboard columns the screen has (a half-width card in a 3-column view is
-// two thirds wide), one under the other on a narrow screen.
-const communityRow = (cards) =>
-  cards.length
-    ? { type: `custom:${ROW_TAG}`, cards: cards.map(({ grid_options, ...c }) => c), grid_options: FULL }
-    : null;
-
 const pickerSection = (entry, t, collection) =>
   section(
     [
@@ -541,7 +533,7 @@ const pickerSection = (entry, t, collection) =>
       statusCard(entry, t),
       { type: "energy-date-selection", collection_key: collection, grid_options: FULL },
       overviewCard(entry, t, collection),
-      communityRow(communityCards(entry, t, collection)),
+      rowCard(communityCards(entry, t, collection)),
     ].filter(Boolean)
   );
 
@@ -602,14 +594,14 @@ const pickedChartsSection = (entry, t, collection) => {
   const cards = splits(entry, t).map(([title, items]) =>
     graph(title, items, { chart_type: "bar-stack", ...picked(collection) })
   );
-  return section(pairs(cards));
+  return cards.length ? section([rowCard(cards)]) : null;
 };
 
 const monthChartsSection = (entry, t) => {
   const cards = splits(entry, t).map(([title, items]) =>
     graph(`${title}, ${t.byMonth}`, items, { chart_type: "bar-stack", ...MONTHS })
   );
-  return cards.length ? section([heading(t.last12), ...pairs(cards)]) : null;
+  return cards.length ? section([heading(t.last12), rowCard(cards)]) : null;
 };
 
 const checksSection = (entry, t, collection) => {
@@ -654,7 +646,7 @@ const checksSection = (entry, t, collection) => {
       );
     }
   }
-  return cards.length ? section([heading(t.checks), ...pairs(cards)]) : null;
+  return cards.length ? section([heading(t.checks), rowCard(cards)]) : null;
 };
 
 // --- Cards that follow the date picker -------------------------------------
@@ -1250,14 +1242,43 @@ export const rowElement = (Base) =>
       this._config = config;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       this.shadowRoot.innerHTML = `${ROW_STYLE}<div class="grid"></div>`;
-      const grid = this.shadowRoot.querySelector(".grid");
-      this._cards = (config.cards || []).map((card) => {
-        const el = document.createElement(card.type.replace(/^custom:/, ""));
-        el.setConfig(card);
-        if (this._hass) el.hass = this._hass;
-        grid.appendChild(el);
-        return el;
+      this._grid = this.shadowRoot.querySelector(".grid");
+      this._cards = [];
+      const token = (this._token = {});
+      const helpers = globalThis.window && globalThis.window.loadCardHelpers;
+      if (!helpers) return this._fill(null);
+      return helpers().then((h) => {
+        if (token === this._token) this._fill(h);
       });
+    }
+
+    // HA's own helper creates core and custom cards alike (and an error
+    // card for a broken config); without it only custom elements work.
+    _make(helpers, card) {
+      const el = helpers
+        ? helpers.createCardElement(card)
+        : document.createElement(card.type.replace(/^custom:/, ""));
+      if (!helpers) el.setConfig(card);
+      if (this._hass) el.hass = this._hass;
+      return el;
+    }
+
+    _fill(helpers) {
+      // A card whose element loads later asks to be built again.
+      const build = (card, i) => {
+        const el = this._make(helpers, card);
+        if (el.addEventListener) {
+          el.addEventListener("ll-rebuild", (ev) => {
+            ev.stopPropagation();
+            const fresh = build(card, i);
+            el.replaceWith(fresh);
+            this._cards[i] = fresh;
+          });
+        }
+        return el;
+      };
+      this._cards = (this._config.cards || []).map(build);
+      for (const el of this._cards) this._grid.appendChild(el);
     }
 
     set hass(hass) {
