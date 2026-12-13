@@ -6,17 +6,24 @@
 // sources and sensors exist, and builds core cards only from that: cards for
 // sources that aren't set are left out. Read-only; nothing is written.
 //
-// Layout (#61): the delay banner, the import status in one row (#63), then a date picker that opens on this
-// month. Two small cards of our own follow the picker: the period card
-// (import, feed-in and PV donuts) and one card per community. The by-day
+// Layout (#61, #121): the delay banner, the import status in one row (#63),
+// then a date picker that opens on this month. Cards of our own follow the
+// picker: the overview card (tiles for import, feed-in, cost and income with
+// a bar per community, then consumption, PV, community balance and savings)
+// and one card per community. The by-day
 // split and the meter check follow it too; the 12-month charts don't. Charts
 // sit in pairs on a wide screen. With money statistics (#75) both cards show
 // € next to the kWh, marked settled or provisional.
 
 const STRATEGY_TYPE = "eg-austria";
-const PERIOD_TAG = "eg-austria-period-card";
+const OVERVIEW_TAG = "eg-austria-overview-card";
+// Replaced by the overview card in #121; kept so that a dashboard taken
+// over with "Take control" shows a hint instead of an error.
+const OLD_PERIOD_TAG = "eg-austria-period-card";
 const COMMUNITY_TAG = "eg-austria-community-card";
 const STATUS_TAG = "eg-austria-status-card";
+const ROW_TAG = "eg-austria-row-card";
+const CHART_TAG = "eg-austria-chart-card";
 const DOCS_URL =
   "https://github.com/magicdude4eva/ha-eg-austria#energy-community-dashboard";
 // A group of houses: members of an energy community sharing their energy.
@@ -58,14 +65,29 @@ const TEXT = {
     pvTitle: "PV",
     importSay: "Communities covered {pct} of your import",
     feedInSay: "Communities took {pct} of your feed-in",
-    pvSay: "You used {pct} of your PV yourself",
-    selfConsumed: "Self-consumed",
     total: "Total",
     until: "so far, until {date}",
     noData: "No community data for this period yet.",
     best: "Best day {date}: {kwh}",
     infoTotals:
-      "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Hover or tap a segment for the previous period and the best day.",
+      "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Each tile shows the communities' part, its share of the total and the previous period; hover a row for the previous period and the best day.",
+    infoCost: "Cost: what you paid each community; the rest is your supplier's energy cost (energy only, from your supplier price).",
+    infoIncome: "Income: what each community paid you; the rest is your surplus income (from your surplus price).",
+    costTitle: "Cost",
+    incomeTitle: "Income",
+    costSay: "Communities were {pct} of your energy cost",
+    incomeSay: "Communities paid {pct} of your feed-in income",
+    ofTotal: "of {value} in total",
+    totalConsumption: "Total consumption",
+    fromCommunities: "{pct} from communities",
+    usedYourself: "{pct} used yourself",
+    balance: "Community balance",
+    balanceSay: "income minus cost",
+    infoBalance: "Community balance: what the communities paid you minus what you paid them. Negative when you draw more than you feed in.",
+    savedVsSupplier: "Saved vs supplier",
+    savingsSay: "energy only, no grid fees",
+    replaced:
+      "This card was replaced by the overview card. Remove it, or add the dashboard again to get the new cards.",
     infoImport: "Import: what each community supplied; the rest came from your supplier.",
     infoFeedIn: "Feed-in: what each community took; the rest went to the surplus buyer.",
     infoPv: "PV: production minus metered feed-in is what you used yourself.",
@@ -81,6 +103,19 @@ const TEXT = {
     feedInSplit: "Where the feed-in went",
     importSplit: "Where the import came from",
     byMonth: "by month",
+    byDay: "by day",
+    byHour: "by hour",
+    toCommunityShare: "{pct} to communities",
+    chartLate: "from {date}: total only",
+    chartNoSplit: "no community split yet",
+    chartNoData: "No data for this period.",
+    chartDiff: "Your source vs metered: {pct}",
+    infoCheck:
+      "Metered values from EG Austria next to your own source, per day (per hour for a single day, per month for a longer period). They usually agree within about 1 %; the legend shows the difference over the whole period, the tooltip per bar.",
+    infoPvChart:
+      "By month: PV production from your source, the metered feed-in and what the communities took. PV minus feed-in is what you used yourself. The community part counts only up to Data complete until.",
+    infoChart:
+      "kWh per day (per hour for a single day, per month for a longer period). Days from Data complete until on have no community split yet: their bar shows only the total, hatched. The legend counts only days with a split, like the tiles.",
     surplusBuyer: "Surplus buyer",
     supplier: "Supplier",
     pvComparison: "PV production, feed-in and communities",
@@ -124,14 +159,29 @@ const TEXT = {
     pvTitle: "PV",
     importSay: "Gemeinschaften deckten {pct} deines Bezugs",
     feedInSay: "Gemeinschaften nahmen {pct} deiner Einspeisung",
-    pvSay: "Du hast {pct} deiner PV selbst verbraucht",
-    selfConsumed: "Selbst verbraucht",
     total: "Gesamt",
     until: "bisher, bis {date}",
     noData: "Für diesen Zeitraum gibt es noch keine Gemeinschaftsdaten.",
     best: "Bester Tag {date}: {kwh}",
     infoTotals:
-      "Summen für den gewählten Zeitraum, gezählt bis Daten vollständig bis, damit alle Zahlen dieselben Tage abdecken. Fahre über ein Segment oder tippe darauf für den Vorzeitraum und den besten Tag.",
+      "Summen für den gewählten Zeitraum, gezählt bis Daten vollständig bis, damit alle Zahlen dieselben Tage abdecken. Jede Kachel zeigt den Anteil der Gemeinschaften, seinen Prozentsatz und den Vorzeitraum; fahre über eine Zeile für den Vorzeitraum und den besten Tag.",
+    infoCost: "Kosten: was du jeder Gemeinschaft bezahlt hast; der Rest sind die Energiekosten beim Lieferanten (nur Energie, aus deinem Lieferantenpreis).",
+    infoIncome: "Ertrag: was dir jede Gemeinschaft bezahlt hat; der Rest ist dein Überschuss-Ertrag (aus deinem Überschusspreis).",
+    costTitle: "Kosten",
+    incomeTitle: "Ertrag",
+    costSay: "Gemeinschaften waren {pct} deiner Energiekosten",
+    incomeSay: "Gemeinschaften zahlten {pct} deines Einspeise-Ertrags",
+    ofTotal: "von {value} gesamt",
+    totalConsumption: "Gesamtverbrauch",
+    fromCommunities: "{pct} aus Gemeinschaften",
+    usedYourself: "{pct} selbst verbraucht",
+    balance: "Gemeinschafts-Saldo",
+    balanceSay: "Ertrag minus Kosten",
+    infoBalance: "Gemeinschafts-Saldo: was dir die Gemeinschaften bezahlt haben minus was du ihnen bezahlt hast. Negativ, wenn du mehr beziehst als einspeist.",
+    savedVsSupplier: "Gespart ggü. Lieferant",
+    savingsSay: "nur Energie, ohne Netzentgelte",
+    replaced:
+      "Diese Karte wurde durch die Übersichtskarte ersetzt. Entferne sie oder füge das Dashboard neu hinzu, um die neuen Karten zu bekommen.",
     infoImport: "Bezug: was jede Gemeinschaft geliefert hat; der Rest kam vom Lieferanten.",
     infoFeedIn:
       "Einspeisung: was jede Gemeinschaft abgenommen hat; der Rest ging an den Überschussabnehmer.",
@@ -148,6 +198,19 @@ const TEXT = {
     feedInSplit: "Wohin die Einspeisung ging",
     importSplit: "Woher der Bezug kam",
     byMonth: "pro Monat",
+    byDay: "pro Tag",
+    byHour: "pro Stunde",
+    toCommunityShare: "{pct} an Gemeinschaften",
+    chartLate: "ab {date}: nur Summe",
+    chartNoSplit: "noch ohne Gemeinschaftsaufteilung",
+    chartNoData: "Keine Daten für diesen Zeitraum.",
+    chartDiff: "Deine Quelle zu gemessen: {pct}",
+    infoCheck:
+      "Gemessene Werte von EG Austria neben deiner eigenen Quelle, pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume). Meist stimmen sie auf etwa 1 % überein; die Legende zeigt die Abweichung über den ganzen Zeitraum, der Tooltip pro Balken.",
+    infoPvChart:
+      "Pro Monat: PV-Erzeugung deiner Quelle, die gemessene Einspeisung und was die Gemeinschaften übernommen haben. PV minus Einspeisung ist dein Eigenverbrauch. Der Gemeinschaftsanteil zählt nur bis Daten vollständig bis.",
+    infoChart:
+      "kWh pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume). Tage ab Daten vollständig bis haben noch keine Gemeinschaftsaufteilung: ihr Balken zeigt nur die Summe, schraffiert. Die Legende zählt nur Tage mit Aufteilung, wie die Kacheln.",
     surplusBuyer: "Überschussabnehmer",
     supplier: "Lieferant",
     pvComparison: "PV-Erzeugung, Einspeisung und Gemeinschaften",
@@ -181,7 +244,6 @@ export const createSuggestions = (hass) => ({ title: text(hass).title, icon: ICO
 // a phone (one 12-column section).
 const MAX_COLUMNS = 4;
 const FULL = { columns: "full" };
-const HALF = { columns: 24 };
 
 const section = (cards, span = MAX_COLUMNS) =>
   cards.length ? { type: "grid", column_span: span, cards } : null;
@@ -265,13 +327,13 @@ const picked = (collection) => ({
   collection_key: collection,
 });
 
-// Half width each on a wide screen; an odd last card takes the full row.
-const pairs = (cards) =>
-  cards.map((card, i) => ({
-    ...card,
-    grid_options:
-      i === cards.length - 1 && cards.length % 2 ? FULL : HALF,
-  }));
+// Cards two per row in one row card (#121), the odd last one across the
+// row, one per row on a narrow screen. Grid options of a half-width card
+// can't do that: in a 3-column view a 24-column card is two thirds wide.
+const rowCard = (cards) =>
+  cards.length
+    ? { type: `custom:${ROW_TAG}`, cards: cards.map(({ grid_options, ...c }) => c), grid_options: FULL }
+    : null;
 
 const communityColor = (i) => COLORS.communities[i % COLORS.communities.length];
 
@@ -284,25 +346,6 @@ const cardText = (t, info) => ({ total: t.total, until: t.until, noData: t.noDat
 const settlesOf = (entry, direction) =>
   entry.communities.map((c) => ({ slug: c.slug, direction }));
 
-const communityParts = (entry, quantity, moneyQuantity, direction) =>
-  entry.communities
-    .map((c, i) => {
-      const stats = entry.community_statistics[c.slug] || {};
-      const part = {
-        name: c.name,
-        statistic: stats[quantity],
-        color: communityColor(i),
-        share: true,
-      };
-      if (stats[moneyQuantity]) {
-        part.money = stats[moneyQuantity];
-        part.settle = [{ slug: c.slug, direction }];
-      }
-      return part;
-    })
-    .filter((p) => p.statistic);
-
-const moneyLines = (lines) => lines.filter((l) => l.statistic);
 const hasMoney = (entry) =>
   Object.keys(entry.statistics).some((k) => k.endsWith("_eur")) ||
   Object.values(entry.community_statistics).some((stats) =>
@@ -314,102 +357,148 @@ const moneyText = (t) => ({
   partlySettled: t.partlySettled,
 });
 
-// Each donut: the parts that make up a total; `share` parts give the % in
-// the sentence. PV self-consumed is PV production minus metered feed-in.
-const donuts = (entry, t) => {
+// The four splits of the overview card (#121): import, feed-in,
+// cost and income. Each has one part per community and the rest (supplier,
+// surplus buyer); the community parts give the share. Cost and income need
+// € statistics; without them only import and feed-in are shown.
+const communitySplit = (entry, quantity, direction) =>
+  entry.communities
+    .map((c, i) => {
+      const stats = entry.community_statistics[c.slug] || {};
+      return (
+        stats[quantity] && {
+          name: c.name,
+          statistic: stats[quantity],
+          color: communityColor(i),
+          share: true,
+          settle: [{ slug: c.slug, direction }],
+        }
+      );
+    })
+    .filter(Boolean);
+
+const rest = (statistic, name, color) => statistic && { name, statistic, color };
+
+export const flows = (entry, t) => {
   const s = entry.statistics;
-  const list = [
+  return [
     {
       title: t.importTitle,
+      unit: "kwh",
       say: t.importSay,
       info: t.infoImport,
-      money: moneyLines([
-        {
-          name: t.cost,
-          statistic: s.consumption_eur,
-          settle: settlesOf(entry, "consumption"),
-        },
-        {
-          name: t.saved,
-          statistic: s.import_savings_eur,
-          settle: settlesOf(entry, "consumption"),
-        },
-      ]),
       parts: [
-        ...communityParts(entry, "consumption_from_community", "consumption_eur", "consumption"),
-        s.consumption_from_supplier && {
-          name: t.supplier,
-          statistic: s.consumption_from_supplier,
-          color: COLORS.supplier,
-          ...(s.supplier_eur ? { money: s.supplier_eur } : {}),
-        },
+        ...communitySplit(entry, "consumption_from_community", "consumption"),
+        rest(s.consumption_from_supplier, t.supplier, COLORS.supplier),
       ],
     },
     {
       title: t.feedInTitle,
+      unit: "kwh",
       say: t.feedInSay,
       info: t.infoFeedIn,
-      // With a surplus price: community income + surplus income.
-      money: moneyLines([
-        {
-          name: t.income,
-          statistic: s.feed_in_total_eur || s.feed_in_eur,
-          settle: settlesOf(entry, "generation"),
-        },
-      ]),
       parts: [
-        ...communityParts(entry, "generation_to_community", "feed_in_eur", "generation"),
-        s.generation_to_surplus && {
-          name: t.surplusBuyer,
-          statistic: s.generation_to_surplus,
-          color: COLORS.surplus,
-          ...(s.surplus_eur ? { money: s.surplus_eur } : {}),
-        },
+        ...communitySplit(entry, "generation_to_community", "generation"),
+        rest(s.generation_to_surplus, t.surplusBuyer, COLORS.surplus),
       ],
     },
-  ];
-  if (entry.sources.pv && s.generation) {
-    list.push({
-      title: t.pvTitle,
-      say: t.pvSay,
-      info: t.infoPv,
+    {
+      title: t.costTitle,
+      unit: "eur",
+      say: t.costSay,
+      info: t.infoCost,
       parts: [
-        {
-          name: t.selfConsumed,
-          statistic: entry.sources.pv,
-          subtract: s.generation,
-          color: COLORS.pv,
-          share: true,
-        },
-        { name: t.fedIn, statistic: s.generation, color: COLORS.meterTotal },
+        ...communitySplit(entry, "consumption_eur", "consumption"),
+        rest(s.supplier_eur, t.supplier, COLORS.supplier),
       ],
-    });
-  }
-  return list
-    .map(({ money, ...d }) => ({
-      ...d,
-      ...(money && money.length ? { money } : {}),
-      parts: d.parts.filter(Boolean),
-    }))
-    .filter((d) => d.parts.length > 1 && d.parts.some((p) => p.share));
+    },
+    {
+      title: t.incomeTitle,
+      unit: "eur",
+      say: t.incomeSay,
+      info: t.infoIncome,
+      parts: [
+        ...communitySplit(entry, "feed_in_eur", "generation"),
+        rest(s.surplus_eur, t.surplusBuyer, COLORS.surplus),
+      ],
+    },
+  ]
+    .map((f) => ({ ...f, parts: f.parts.filter(Boolean) }))
+    .filter((f) => f.parts.some((p) => p.share));
 };
 
-const periodCard = (entry, t, collection) => {
-  const list = donuts(entry, t);
-  if (!list.length) return null;
-  const card = {
-    type: `custom:${PERIOD_TAG}`,
-    collection_key: collection,
-    complete_until: entry.entities.data_complete_until || null,
-    donuts: list,
-    text: { ...cardText(t, t.infoTotals), best: t.best },
-    grid_options: FULL,
-  };
-  if (hasMoney(entry)) {
-    card.settled = entry.settled || {};
-    card.text = { ...card.text, ...moneyText(t), moneyInfo: t.infoMoney };
+// The small tiles under the four: total consumption, PV, the community
+// balance (income minus cost from communities) and the savings.
+export const statTiles = (entry, t) => {
+  const s = entry.statistics;
+  const tiles = [];
+  if (s.consumption) {
+    tiles.push({
+      title: t.totalConsumption,
+      unit: "kwh",
+      statistic: s.consumption,
+      part: s.consumption_from_community,
+      say: t.fromCommunities,
+    });
   }
-  return card;
+  if (entry.sources.pv && s.generation) {
+    tiles.push({
+      title: t.pv,
+      unit: "kwh",
+      statistic: entry.sources.pv,
+      part: entry.sources.pv,
+      partMinus: s.generation,
+      say: t.usedYourself,
+      info: t.infoPv,
+    });
+  }
+  if (s.feed_in_eur && s.consumption_eur) {
+    tiles.push({
+      title: t.balance,
+      unit: "eur",
+      statistic: s.feed_in_eur,
+      minus: s.consumption_eur,
+      signed: true,
+      say: t.balanceSay,
+      info: t.infoBalance,
+      settle: [...settlesOf(entry, "generation"), ...settlesOf(entry, "consumption")],
+    });
+  }
+  if (s.import_savings_eur) {
+    tiles.push({
+      title: t.savedVsSupplier,
+      unit: "eur",
+      statistic: s.import_savings_eur,
+      signed: true,
+      say: t.savingsSay,
+      settle: settlesOf(entry, "consumption"),
+    });
+  }
+  return tiles;
+};
+
+const pickerCardBase = (entry, t, collection, tag, info, size) => ({
+  type: `custom:${tag}`,
+  collection_key: collection,
+  complete_until: entry.entities.data_complete_until || null,
+  grid_options: size,
+  ...(hasMoney(entry) ? { settled: entry.settled || {} } : {}),
+  text: {
+    ...cardText(t, info),
+    best: t.best,
+    ofTotal: t.ofTotal,
+    ...(hasMoney(entry) ? { ...moneyText(t), moneyInfo: t.infoMoney } : {}),
+  },
+});
+
+const overviewCard = (entry, t, collection) => {
+  const list = flows(entry, t);
+  if (!list.length) return null;
+  return {
+    ...pickerCardBase(entry, t, collection, OVERVIEW_TAG, t.infoTotals, FULL),
+    flows: list,
+    tiles: statTiles(entry, t),
+  };
 };
 
 // One small card per community (a meter can be in up to five): kWh fed in
@@ -469,77 +558,93 @@ const pickerSection = (entry, t, collection) =>
       delayBanner(entry, t),
       statusCard(entry, t),
       { type: "energy-date-selection", collection_key: collection, grid_options: FULL },
-      periodCard(entry, t, collection),
-      ...pairs(communityCards(entry, t, collection)),
+      overviewCard(entry, t, collection),
+      rowCard(communityCards(entry, t, collection)),
     ].filter(Boolean)
   );
 
 // --- Charts ---------------------------------------------------------------
 
-// One statistics-graph series per existing statistic id.
-const series = (items) =>
-  items
-    .filter(([id]) => Boolean(id))
-    .map(([entity, name, color]) => ({ entity, name, color }));
-
-const graph = (title, entities, options) => ({
-  type: "statistics-graph",
-  title,
-  entities,
-  stat_types: ["change"],
-  ...options,
-});
-
-const MONTHS = { period: "month", days_to_show: 365 };
-
-const splitSeries = (entry, quantity, rest, restName, restColor) =>
-  series([
-    ...entry.communities.map((c, i) => [
-      (entry.community_statistics[c.slug] || {})[quantity],
-      c.name,
-      communityColor(i),
-    ]),
-    [entry.statistics[rest], restName, restColor],
-  ]);
+// The parts of a split: one per community (shares), then the rest.
+const splitParts = (entry, quantity, rest, restName, restColor) =>
+  [
+    ...entry.communities.map((c, i) => ({
+      statistic: (entry.community_statistics[c.slug] || {})[quantity],
+      name: c.name,
+      color: communityColor(i),
+      share: true,
+    })),
+    { statistic: entry.statistics[rest], name: restName, color: restColor, share: false },
+  ].filter((p) => p.statistic);
 
 const splits = (entry, t) =>
   [
     [
       t.feedInSplit,
-      splitSeries(
-        entry,
-        "generation_to_community",
-        "generation_to_surplus",
-        t.surplusBuyer,
-        COLORS.surplus
-      ),
+      splitParts(entry, "generation_to_community", "generation_to_surplus", t.surplusBuyer, COLORS.surplus),
+      t.toCommunityShare,
+      "generation",
     ],
     [
       t.importSplit,
-      splitSeries(
-        entry,
-        "consumption_from_community",
-        "consumption_from_supplier",
-        t.supplier,
-        COLORS.supplier
-      ),
+      splitParts(entry, "consumption_from_community", "consumption_from_supplier", t.supplier, COLORS.supplier),
+      t.fromCommunities,
+      "consumption",
     ],
-  ].filter(([, items]) => items.length);
+  ].filter(([, parts]) => parts.length);
+
+const chartCard = (entry, t, title, parts, say, total, source) => ({
+  type: `custom:${CHART_TAG}`,
+  title,
+  ...source,
+  total: entry.statistics[total] || null,
+  complete_until: entry.entities.data_complete_until || null,
+  parts,
+  text: {
+    say,
+    total: t.total,
+    late: t.chartLate,
+    noSplit: t.chartNoSplit,
+    noData: t.noData,
+    info: t.infoChart,
+    by: { hour: t.byHour, day: t.byDay, month: t.byMonth },
+  },
+});
 
 // The split for the picked period (by day for a month, by hour for a day).
 const pickedChartsSection = (entry, t, collection) => {
-  const cards = splits(entry, t).map(([title, items]) =>
-    graph(title, items, { chart_type: "bar-stack", ...picked(collection) })
+  const cards = splits(entry, t).map(([title, parts, say, total]) =>
+    chartCard(entry, t, title, parts, say, total, { collection_key: collection })
   );
-  return section(pairs(cards));
+  return cards.length ? section([rowCard(cards)]) : null;
 };
 
 const monthChartsSection = (entry, t) => {
-  const cards = splits(entry, t).map(([title, items]) =>
-    graph(`${title}, ${t.byMonth}`, items, { chart_type: "bar-stack", ...MONTHS })
+  const cards = splits(entry, t).map(([title, parts, say, total]) =>
+    chartCard(entry, t, title, parts, say, total, { months: 12 })
   );
-  return cards.length ? section([heading(t.last12), ...pairs(cards)]) : null;
+  return cards.length ? section([heading(t.last12), rowCard(cards)]) : null;
 };
+
+// Own sources (#121): the same chart with bars side by side. Metered and
+// source values agree within about 1 %, so the check charts also show the
+// difference.
+const groupCard = (entry, t, title, parts, source, info, compare) => ({
+  type: `custom:${CHART_TAG}`,
+  title,
+  ...source,
+  group: true,
+  ...(compare ? { compare: true } : {}),
+  parts: parts
+    .filter(([statistic]) => statistic)
+    .map(([statistic, name, color]) => ({ statistic, name, color, share: false })),
+  text: {
+    noData: t.chartNoData,
+    info,
+    diff: t.chartDiff,
+    by: { hour: t.byHour, day: t.byDay, month: t.byMonth },
+  },
+});
 
 const checksSection = (entry, t, collection) => {
   const s = entry.statistics;
@@ -547,43 +652,42 @@ const checksSection = (entry, t, collection) => {
   const cards = [];
   if (src.pv) {
     cards.push(
-      graph(
+      groupCard(
+        entry,
+        t,
         t.pvComparison,
-        series([
+        [
           [src.pv, t.pv, COLORS.pv],
           [s.generation, t.meteredFeedIn, COLORS.meterTotal],
           [s.generation_to_community, t.toCommunities, COLORS.communities[0]],
-        ]),
-        { chart_type: "bar", ...MONTHS }
+        ],
+        { months: 12 },
+        t.infoPvChart
       )
     );
   }
-  // Metered and source values agree within about 1 %, so two lines lie on
-  // top of each other: grouped bars in two colours keep both visible.
   for (const [source, metered, title, mine, theirs] of [
     [src.feed_in, s.generation, t.feedInCheck, t.yourFeedIn, t.meteredFeedIn],
-    [
-      src.grid_consumption,
-      s.consumption,
-      t.consumptionCheck,
-      t.yourConsumption,
-      t.meteredConsumption,
-    ],
+    [src.grid_consumption, s.consumption, t.consumptionCheck, t.yourConsumption, t.meteredConsumption],
   ]) {
     if (source && metered) {
       cards.push(
-        graph(
+        groupCard(
+          entry,
+          t,
           title,
-          series([
+          [
             [metered, theirs, COLORS.metered],
             [source, mine, COLORS.source],
-          ]),
-          { chart_type: "bar", ...picked(collection) }
+          ],
+          { collection_key: collection },
+          t.infoCheck,
+          true
         )
       );
     }
   }
-  return cards.length ? section([heading(t.checks), ...pairs(cards)]) : null;
+  return cards.length ? section([heading(t.checks), rowCard(cards)]) : null;
 };
 
 // --- Cards that follow the date picker -------------------------------------
@@ -610,6 +714,40 @@ export const completeCutoff = (hass, entity) => {
   const state = entity && hass && hass.states && hass.states[entity];
   const m = state && /^(\d{4})-(\d{2})-(\d{2})/.exec(state.state);
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1) : null;
+};
+
+// Open on the latest month with community shares (#121): the picker starts
+// on this month, which has none for the first two weeks or so. Once per page
+// and collection, and only while it still shows this month (the user's own
+// choice wins), move it to the month of the last complete day. `setPeriod`
+// and `refresh` are what the picker's own buttons call; without them it
+// stays on this month.
+const jumped = new Set();
+
+export const latestShareMonth = (cutoff, now = new Date()) => {
+  const month = currentMonth(now);
+  if (!cutoff || cutoff > month.start) return null;
+  const last = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() - 1);
+  return currentMonth(last);
+};
+
+export const openOnLatestShares = (collection, key, cutoff, now = new Date(), seen = jumped) => {
+  if (!collection || !key || seen.has(key) || !cutoff) return false;
+  seen.add(key);
+  const month = currentMonth(now);
+  const onThisMonth =
+    collection.start instanceof Date &&
+    sameTime(collection.start, month.start) &&
+    (!collection.end || collection.end >= new Date(+month.end - 1000));
+  const target = latestShareMonth(cutoff, now);
+  if (!onThisMonth || !target || typeof collection.setPeriod !== "function") return false;
+  try {
+    collection.setPeriod(target.start, new Date(+target.end - 1));
+    if (typeof collection.refresh === "function") collection.refresh();
+    return true;
+  } catch (err) {
+    return false;
+  }
 };
 
 // The picked period, cut at the cutoff. An open end counts to tomorrow.
@@ -797,7 +935,7 @@ const bestDay = (part, daily, until) => {
 const change = (lang, now, before) =>
   `${new Intl.NumberFormat(lang, { maximumFractionDigits: 0, signDisplay: "exceptZero" }).format((100 * (now - before)) / before)} %`;
 
-// The line under the donut title while a segment is selected.
+// The tooltip of a row: the previous period and the best day.
 export const segmentDetail = (part, value, extra, lang, text) => {
   const bits = [];
   if (extra.previous) {
@@ -820,75 +958,43 @@ export const segmentDetail = (part, value, extra, lang, text) => {
   return bits.join(" · ");
 };
 
-// Highlights one segment (`d-p`: donut and part index) and shows its share,
-// kWh and detail in place of the defaults; null restores them. Only classes
-// and text change, so focus and hover stay where they are.
-export const applySelection = (root, seg) => {
-  for (const donut of root.querySelectorAll(".donut")) {
-    const row = seg ? donut.querySelector(`.part[data-seg="${seg}"]`) : null;
-    donut.classList.toggle("focus", Boolean(row));
-    for (const el of donut.querySelectorAll("[data-seg]")) {
-      el.classList.toggle("sel", Boolean(row) && el.dataset.seg === seg);
-    }
-    for (const el of donut.querySelectorAll("[data-key]")) {
-      const value = row ? row.dataset[el.dataset.key] : "";
-      el.textContent = value || el.dataset.default;
-    }
-  }
-};
-
 const STYLE = `<style>
 ha-card{position:relative;padding:16px;display:flex;flex-direction:column;gap:14px;height:100%;box-sizing:border-box}
 #info{position:absolute;top:4px;inset-inline-end:4px;color:var(--secondary-text-color)}
 ha-tooltip::part(base__popup){margin-top:4px}
-.head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap}
+.head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;padding-inline-end:24px}
 h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
-.meta,.say,.empty,.of{color:var(--secondary-text-color);font-size:.875em}
-.say{white-space:pre-line;min-height:2.5em}
-.donuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px 24px}
-.donut{display:flex;gap:14px;align-items:flex-start;min-width:0}
-svg{flex:none;width:120px;height:120px}
-.text{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-h3{margin:0;font-size:1em;font-weight:500}
-.row,.part{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
-.part{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;border-radius:4px;font-variant-numeric:tabular-nums}
-.part:focus-visible{outline:2px solid var(--primary-color)}
-circle[data-seg]{cursor:pointer;transition:opacity .15s}
-.part{transition:opacity .15s}
-.focus [data-seg]:not(.sel){opacity:.35}
-@media (prefers-reduced-motion:reduce){circle[data-seg],.part{transition:none}}
+.meta,.empty,.of,.sub,.lines,.prev{color:var(--secondary-text-color);font-size:.875em}
+.row{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 .dot{width:10px;height:10px;border-radius:3px;flex:none}
 .value{margin-left:auto;padding-left:8px;font-weight:500;white-space:nowrap;text-align:right}
 .name{min-width:0;overflow-wrap:anywhere}
-.legend{display:grid;grid-template-columns:auto 1fr auto auto;row-gap:4px}
-.legend .part{grid-column:1/-1;display:grid;grid-template-columns:subgrid;column-gap:8px}
 .rows{display:grid;grid-template-columns:1fr auto auto auto;row-gap:14px}
 .bar{grid-column:1/-1;display:grid;grid-template-columns:subgrid;row-gap:4px}
 .bar .row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:baseline}
 .bar .track,.bar .money{grid-column:1/-1}
 .of{padding-left:8px;text-align:right;white-space:nowrap}
-.track{height:8px;border-radius:4px;background:var(--divider-color);overflow:hidden}
-.track i{display:block;height:100%;border-radius:4px}
+.track{display:flex;height:8px;border-radius:4px;background:var(--divider-color);overflow:hidden}
+.track i{display:block;height:100%}
+.bar .track i{border-radius:4px}
 .eur{padding-left:8px;color:var(--secondary-text-color);white-space:nowrap;text-align:right}
 .money{color:var(--secondary-text-color);font-size:.875em}
 .provisional{font-style:italic}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border-radius:12px;border:1px solid var(--divider-color);background:var(--secondary-background-color,transparent);font-variant-numeric:tabular-nums}
+.tile .th{display:flex;align-items:baseline;gap:8px;font-weight:500}
+.tile .th .pct{margin-left:auto;color:var(--secondary-text-color);font-size:.875em;white-space:nowrap}
+.big{font-size:1.5em;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color)}
+.tile .big,.tile .sub{text-align:right}
+.tile .prev{text-align:center}
+.tile .state{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:-4px;--mdc-icon-size:14px}
+.tile.small .state{justify-content:flex-end}
+.small .big{font-size:1.25em}
+.lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
+.lines .line{display:contents}
+.lines .v{text-align:right;white-space:nowrap}
+.neg{color:var(--error-color,#db4437)}
 </style>`;
-
-const donutSvg = (parts, total, lang, label, d) => {
-  const r = 48;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
-  const rings = parts
-    .map((p) => {
-      const len = total > 0 ? (c * p.value) / total : 0;
-      const ring = `<circle data-seg="${d}-${p.index}" cx="60" cy="60" r="${r}" fill="none" stroke="${p.color}" stroke-width="16" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 60 60)"></circle>`;
-      offset += len;
-      return ring;
-    })
-    .join("");
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${escapeHtml(label)} ${kwh(lang, total)}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--divider-color)" stroke-width="16"></circle>${rings}<text data-key="pct" data-default="${escapeHtml(label)}" x="60" y="56" text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${escapeHtml(label)}</text><text data-key="kwh" data-default="${kwh(lang, total)}" x="60" y="73" text-anchor="middle" font-size="13" font-weight="500" fill="var(--primary-text-color)">${kwh(lang, total)}</text></svg>`;
-};
-
 const untilText = (config, period, lang) =>
   period.clipped
     ? config.text.until.replace(
@@ -933,65 +1039,127 @@ export const infoIcon = (lines) => {
   return `<ha-svg-icon id="info" path="${INFO_PATH}" title="${escapeHtml(text.join("\n\n"))}"></ha-svg-icon>`;
 };
 
-// The € line under a donut's sentence: "Cost 5,23 € · Saved 2,87 €" and the
-// marker of its community months; nothing without € values.
-const moneyLine = (donut, totals, config, period, lang) => {
-  const bits = [];
-  let state = null;
-  for (const line of donut.money || []) {
-    const value = moneyValue(line.statistic, totals);
-    if (value === null) continue;
-    bits.push(`${line.name} ${eur(lang, value)}`);
-    state = state || settlementState(line.settle, config.settled, period);
-  }
-  if (!bits.length) return "";
-  const marker = stateText(config.text, state);
-  if (marker) bits.push(marker);
-  const cls = state && state !== "settled" ? "money provisional" : "money";
-  return `<span class="${cls}">${escapeHtml(bits.join(" · "))}</span>`;
+// The value of a tile or flow: the change of `statistic`, minus `minus`;
+// null when the statistic has no value.
+const diffValue = (statistic, minus, totals) => {
+  const value = statistic ? totals[statistic] : null;
+  if (typeof value !== "number") return null;
+  const less = minus ? totals[minus] : 0;
+  return value - (typeof less === "number" ? less : 0);
 };
 
-// `extra` (after a second fetch): { previous: { totals, label }, daily,
-// until } for the segment details.
-export const renderPeriodCard = (config, totals, period, lang, extra = {}) => {
+const unitValue = (unit, lang, value, signed = false) => {
+  if (unit !== "eur") return kwh(lang, value);
+  if (!signed) return eur(lang, value);
+  return new Intl.NumberFormat(lang, {
+    style: "currency",
+    currency: "EUR",
+    signDisplay: "exceptZero",
+  }).format(value);
+};
+
+// One flow with its values: parts with a value (negatives count as 0 in the
+// bar), the community sum and the total.
+export const flowValues = (flow, totals) => {
+  const parts = flow.parts
+    .map((p, index) => ({ ...p, index, value: moneyValue(p.statistic, totals) }))
+    .filter((p) => p.value !== null);
+  const total = parts.reduce((sum, p) => sum + p.value, 0);
+  const share = parts.filter((p) => p.share).reduce((sum, p) => sum + p.value, 0);
+  return { parts, total, share };
+};
+
+const flowState = (flow, config, period) =>
+  flow.unit === "eur"
+    ? settlementState(
+        flow.parts.flatMap((p) => p.settle || []),
+        config.settled,
+        period
+      )
+    : null;
+
+const stackBar = (parts, total, lang, unit) =>
+  `<div class="track">${parts
+    .map((p) => {
+      const width = total > 0 ? (100 * Math.max(p.value, 0)) / total : 0;
+      return `<i style="width:${width.toFixed(1)}%;background:${p.color}" title="${escapeHtml(`${p.name}: ${unitValue(unit, lang, p.value)}`)}"></i>`;
+    })
+    .join("")}</div>`;
+
+// The settlement state under a tile, with an icon (#121): a tick for
+// settled, a half circle for partly settled, a clock for provisional.
+const STATE_ICONS = {
+  settled: "mdi:check-circle-outline",
+  partly: "mdi:circle-half-full",
+  provisional: "mdi:clock-outline",
+};
+
+const markerText = (config, state) => {
+  const marker = stateText(config.text, state);
+  return marker
+    ? `<div class="money state${state !== "settled" ? " provisional" : ""}"><ha-icon icon="${STATE_ICONS[state]}"></ha-icon>${escapeHtml(marker)}</div>`
+    : "";
+};
+
+// "May 2030: 65.6 kWh (+14 %)" for the community sum of a flow.
+const previousLine = (flow, extra, lang) => {
+  if (!extra.previous) return "";
+  const { share } = flowValues(flow, extra.previous.totals);
+  const before = flow.parts.some((p) => p.share && moneyValue(p.statistic, extra.previous.totals) !== null)
+    ? share
+    : null;
+  if (before === null) return "";
+  const now = flowValues(flow, extra.now).share;
+  const delta = before > 0 ? ` (${change(lang, now, before)})` : "";
+  return `<div class="prev">${escapeHtml(`${extra.previous.label}: ${unitValue(flow.unit, lang, before)}${delta}`)}</div>`;
+};
+
+const flowTile = (flow, totals, config, period, lang, extra) => {
+  const { parts, total, share } = flowValues(flow, totals);
+  if (!parts.some((p) => p.share)) return "";
+  const details = { ...extra, until: period.until };
+  const lines = parts
+    .map((p) => {
+      const detail = flow.unit === "kwh" ? segmentDetail(p, p.value, details, lang, config.text) : "";
+      const title = detail ? ` title="${escapeHtml(detail)}"` : "";
+      return `<div class="line"${title}><span class="dot" style="background:${p.color}"></span><span class="name">${escapeHtml(p.name)}</span><span class="v">${unitValue(flow.unit, lang, p.value)}</span></div>`;
+    })
+    .join("");
+  const say = flow.say.replace("{pct}", percent(lang, share, total));
+  const state = flowState(flow, config, period);
+  return `<div class="tile"><div class="th"><span class="name">${escapeHtml(flow.title)}</span><span class="pct" title="${escapeHtml(say)}">${percent(lang, share, total)}</span></div><div class="big${state && state !== "settled" ? " provisional" : ""}">${unitValue(flow.unit, lang, share)}</div><div class="sub">${escapeHtml(config.text.ofTotal.replace("{value}", unitValue(flow.unit, lang, total)))}</div>${stackBar(parts, total, lang, flow.unit)}<div class="lines">${lines}</div>${previousLine(flow, { ...extra, now: totals }, lang)}${markerText(config, state)}</div>`;
+};
+
+const statTile = (tile, totals, config, period, lang) => {
+  const value = diffValue(tile.statistic, tile.minus, totals);
+  if (value === null) return "";
+  let say = tile.say;
+  if (tile.part) {
+    const part = diffValue(tile.part, tile.partMinus, totals);
+    say = part === null ? "" : say.replace("{pct}", percent(lang, Math.max(part, 0), value));
+  }
+  const state = settlementState(tile.settle, config.settled, period);
+  const neg = tile.signed && value < 0 ? " neg" : "";
+  return `<div class="tile small"><div class="th"><span class="name">${escapeHtml(tile.title)}</span></div><div class="big${neg}${state && state !== "settled" ? " provisional" : ""}">${unitValue(tile.unit, lang, value, tile.signed)}</div><div class="sub">${escapeHtml(say)}</div>${markerText(config, state)}</div>`;
+};
+
+// Overview card (#121): four tiles (import, feed-in, cost, income) with the
+// community sum, its share, a bar per community and the rest, then small
+// tiles. `extra` (after a second fetch): { previous: { totals, label },
+// daily } for the previous-period line and the best day per row.
+export const renderOverviewCard = (config, totals, period, lang, extra = {}) => {
   let body;
   if (period.empty) {
     body = `<div class="empty">${escapeHtml(config.text.noData)}</div>`;
   } else {
-    const details = { ...extra, until: period.until };
-    body = `<div class="donuts">${config.donuts
-      .map((d, di) => {
-        const parts = d.parts
-          .map((p, index) => ({ ...p, index, value: partValue(p, totals) }))
-          .filter((p) => p.value !== null);
-        const total = parts.reduce((sum, p) => sum + p.value, 0);
-        const share = parts.filter((p) => p.share).reduce((sum, p) => sum + p.value, 0);
-        const rows = parts
-          .map((p) => {
-            const money = moneyValue(p.money, totals);
-            const state = settlementState(p.settle, config.settled, period);
-            const marker = stateText(config.text, state);
-            const eurText = money === null ? "" : eur(lang, money);
-            const detail = [
-              eurText && [eurText, marker].filter(Boolean).join(" "),
-              segmentDetail(p, p.value, details, lang, config.text),
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            const eurCell = eurText
-              ? `<span class="eur${state && state !== "settled" ? " provisional" : ""}">${eurText}</span>`
-              : "";
-            return `<button type="button" class="part" data-seg="${di}-${p.index}" data-pct="${percent(lang, p.value, total)}" data-kwh="${kwh(lang, p.value)}" data-detail="${escapeHtml(detail)}"><span class="dot" style="background:${p.color}"></span><span class="name">${escapeHtml(p.name)}</span><span class="value">${kwh(lang, p.value)}</span>${eurCell}</button>`;
-          })
-          .join("");
-        const say = escapeHtml(d.say.replace("{pct}", percent(lang, share, total)));
-        return `<div class="donut">${donutSvg(parts, total, lang, config.text.total, di)}<div class="text"><h3>${escapeHtml(d.title)}</h3><span class="say" data-key="detail" data-default="${say}">${say}</span>${moneyLine(d, totals, config, period, lang)}<div class="legend">${rows}</div></div></div>`;
-      })
-      .join("")}</div>`;
+    const big = config.flows.map((f) => flowTile(f, totals, config, period, lang, extra)).join("");
+    const small = (config.tiles || []).map((tile) => statTile(tile, totals, config, period, lang)).join("");
+    body = `<div class="tiles">${big}</div>${small ? `<div class="tiles">${small}</div>` : ""}`;
   }
   const info = infoIcon([
     config.text.info,
-    ...config.donuts.map((d) => d.info),
+    ...config.flows.map((f) => f.info),
+    ...(config.tiles || []).map((tile) => tile.info),
     config.text.moneyInfo,
   ]);
   return `${STYLE}<ha-card>${info}${untilLine(config, period, lang)}${body}</ha-card>`;
@@ -1037,11 +1205,10 @@ const cardMarker = (config, period) => {
   return stateText(config.text, settlementState(settle, config.settled, period));
 };
 
-export const periodCardIds = (config) =>
-  config.donuts.flatMap((d) => [
-    ...d.parts.flatMap((p) => [p.statistic, p.subtract, p.money].filter(Boolean)),
-    ...(d.money || []).map((l) => l.statistic),
-  ]);
+export const overviewCardIds = (config) => [
+  ...config.flows.flatMap((f) => f.parts.map((p) => p.statistic)),
+  ...(config.tiles || []).flatMap((t) => [t.statistic, t.minus, t.part, t.partMinus].filter(Boolean)),
+];
 export const communityCardIds = (config) =>
   config.rows.flatMap((r) => [r.statistic, r.total, r.money, r.saved].filter(Boolean));
 
@@ -1101,6 +1268,7 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
         }
       }
       const c = this._collection;
+      if (openOnLatestShares(c, this._config.collection_key, completeCutoff(this._hass, this._config.complete_until))) return;
       const picked = c && c.start instanceof Date ? { start: c.start, end: c.end } : currentMonth();
       const period = clipPeriod(picked, completeCutoff(this._hass, this._config.complete_until));
       const lang = language(this._hass);
@@ -1131,48 +1299,517 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
     }
 
     _show(html) {
-      if (!this.shadowRoot) {
-        this.attachShadow({ mode: "open" });
-        if (details && this.shadowRoot.addEventListener) this._listen(this.shadowRoot);
-      }
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       this.shadowRoot.innerHTML = html;
-      if (details && this._sel) applySelection(this.shadowRoot, this._sel);
     }
+  };
+// --- Split chart (#121) ------------------------------------------------------
+//
+// Our own stacked bar chart in plain SVG for the two splits, coloured like
+// the tiles: one bar per hour (a picked day), per day (up to two months) or
+// per month. Values come by hour or by day, so each day is either before
+// "Data complete until" (community split known: coloured) or after it (only
+// the total: hatched); a month bar can have both. The legend counts only
+// days with a split, so it matches the tiles.
 
-    // Hover or focus shows a segment; a click or tap keeps it until the same
-    // segment or anything else in the card is clicked.
-    _listen(root) {
-      const seg = (el) => {
-        const hit = el && el.closest ? el.closest("[data-seg]") : null;
-        return hit ? hit.dataset.seg : null;
-      };
-      const hover = (s) => {
-        if (!this._pinned) this._select(s);
-      };
-      root.addEventListener("pointerover", (ev) => hover(seg(ev.target)));
-      root.addEventListener("pointerout", (ev) => {
-        if (!seg(ev.relatedTarget)) hover(null);
-      });
-      root.addEventListener("focusin", (ev) => hover(seg(ev.target)));
-      root.addEventListener("focusout", (ev) => {
-        if (!seg(ev.relatedTarget)) hover(null);
-      });
-      root.addEventListener("click", (ev) => {
-        const s = seg(ev.target);
-        if (s && this._pinned !== s) {
-          this._pinned = s;
-          this._select(s);
-        } else {
-          this._pinned = null;
-          if (!s) this._select(null);
+const HOUR = 36e5;
+
+export const chartUnit = (start, end) => {
+  const span = end - start;
+  return span <= 2 * DAY ? "hour" : span <= 62 * DAY ? "day" : "month";
+};
+
+const nextBucket = (d, unit) =>
+  unit === "hour"
+    ? new Date(+d + HOUR)
+    : unit === "day"
+      ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)
+      : new Date(d.getFullYear(), d.getMonth() + 1, 1);
+
+// { unit, cutoff, buckets: [{ start, end, values (per part, null = none), late }] }
+export const chartData = (config, stats, start, end, cutoffAt) => {
+  const unit = chartUnit(start, end);
+  // Grouped charts (own sources) compare meter values: no cutoff.
+  const cutoff = config.group ? null : cutoffAt;
+  const starts = [];
+  for (let d = start; d < end && starts.length < 400; d = nextBucket(d, unit)) starts.push(d);
+  const buckets = starts.map((s, i) => ({
+    start: s,
+    end: starts[i + 1] || end,
+    values: config.parts.map(() => null),
+    late: 0,
+  }));
+  // The split statistics end at the cutoff; after it only the meter total
+  // (`config.total`) has values, shown hatched.
+  const each = (statistic, fn) => {
+    for (const row of (stats && statistic && stats[statistic]) || []) {
+      if (typeof row.change !== "number") continue;
+      const at = typeof row.start === "number" ? row.start : Date.parse(row.start);
+      const b = buckets.find((x) => at >= +x.start && at < +x.end);
+      if (b) fn(b, row.change, Boolean(cutoff && at >= +cutoff));
+    }
+  };
+  config.parts.forEach((part, j) =>
+    each(part.statistic, (b, v, late) => {
+      if (!late) b.values[j] = (b.values[j] || 0) + v;
+    })
+  );
+  each(config.total, (b, v, late) => {
+    if (late) b.late += v;
+  });
+  return { unit, cutoff, buckets };
+};
+
+export const fetchSeries = async (hass, ids, start, end, period) => {
+  try {
+    const result = await hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      statistic_ids: [...new Set(ids)],
+      period,
+      types: ["change"],
+      units: { energy: "kWh" },
+    });
+    return result || {};
+  } catch (err) {
+    return {};
+  }
+};
+
+// A step of 1, 2, 2.5 or 5 times a power of ten: four or five grid lines.
+export const niceStep = (max) => {
+  if (!(max > 0)) return 1;
+  const raw = max / 4;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+};
+
+const pos = (v) => Math.max(v || 0, 0);
+const f1 = (v) => (Math.round(v * 10) / 10).toString();
+
+const bucketLabel = (b, unit, lang, long) => {
+  const time = (d) => d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  if (unit === "hour") {
+    return long
+      ? `${b.start.toLocaleDateString(lang, { day: "numeric", month: "short" })}, ${time(b.start)}–${time(b.end)}`
+      : time(b.start);
+  }
+  if (unit === "day") {
+    return b.start.toLocaleDateString(
+      lang,
+      long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" }
+    );
+  }
+  return b.start.toLocaleDateString(lang, long ? { month: "long", year: "numeric" } : { month: "short" });
+};
+
+const lateText = (config, data, lang) =>
+  config.text.late.replace(
+    "{date}",
+    data.cutoff ? data.cutoff.toLocaleDateString(lang, { day: "numeric", month: "short" }) : ""
+  );
+
+// "Your source vs metered: +0.8 %" (the second part against the first).
+const diffText = (t, lang, metered, source) =>
+  metered > 0 && typeof source === "number"
+    ? t.diff.replace(
+        "{pct}",
+        `${new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }).format((100 * (source - metered)) / metered)} %`
+      )
+    : "";
+
+// The tooltip for one bar: every part, the days without a split, the total
+// and the communities' share of the split part.
+export const chartTip = (config, data, i, lang) => {
+  const t = config.text;
+  const b = data.buckets[i];
+  const color = config.parts[config.parts.length - 1].color;
+  const rows = config.parts
+    .map((p, j) =>
+      b.values[j] === null
+        ? ""
+        : `<div class="l"><i class="dot" style="background:${p.color}"></i><span>${escapeHtml(p.name)}</span><span class="v">${kwh(lang, b.values[j])}</span></div>`
+    )
+    .join("");
+  const late =
+    b.late > 0
+      ? `<div class="l"><i class="dot hatch" style="--c:${color}"></i><span>${escapeHtml(t.noSplit)}</span><span class="v">${kwh(lang, b.late)}</span></div>`
+      : "";
+  if (!rows && !late) return "";
+  const head = `<div class="t">${escapeHtml(bucketLabel(b, data.unit, lang, true))}</div>`;
+  if (config.group) {
+    const d = config.compare ? diffText(t, lang, b.values[0], b.values[1]) : "";
+    return `${head}${rows}${d ? `<div class="l sum"><span>${escapeHtml(d)}</span></div>` : ""}`;
+  }
+  const split = b.values.reduce((s, v) => s + pos(v), 0);
+  const share = config.parts.reduce((s, p, j) => s + (p.share ? pos(b.values[j]) : 0), 0);
+  const sum =
+    `<div class="l sum"><span>${escapeHtml(t.total)}</span><span class="v">${kwh(lang, split + pos(b.late))}${
+          split > 0 ? ` · ${escapeHtml(t.say.replace("{pct}", percent(lang, share, split)))}` : ""
+        }</span></div>`;
+  return `${head}${rows}${late}${sum}`;
+};
+
+const CHART_STYLE = `<style>
+:host{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.875em;color:var(--secondary-text-color);font-variant-numeric:tabular-nums}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{color:var(--primary-text-color);font-weight:500}
+.hatch{background:repeating-linear-gradient(135deg,var(--c) 0 2px,transparent 2px 5px)}
+.plot{position:relative}
+.plot svg{display:block}
+.plot text{fill:var(--secondary-text-color);font-size:11px;font-family:inherit}
+.grid line{stroke:var(--divider-color)}
+.cut{stroke:var(--secondary-text-color);stroke-dasharray:3 3}
+.after{fill:var(--divider-color);opacity:.35}
+.hit{fill:transparent}
+svg.hover .b{opacity:.45}
+svg.hover .b.on{opacity:1}
+.tip{position:absolute;top:4px;pointer-events:none;background:var(--card-background-color,var(--ha-card-background,#222));color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 10px;font-size:.85em;box-shadow:0 4px 14px rgba(0,0,0,.3);min-width:170px;font-variant-numeric:tabular-nums;z-index:2}
+.tip[hidden]{display:none}
+.tip .t{font-weight:500;margin-bottom:4px}
+.tip .l{display:flex;gap:8px;align-items:center}
+.tip .v{margin-left:auto;padding-left:12px;white-space:nowrap}
+.tip .sum{border-top:1px solid var(--divider-color);margin-top:4px;padding-top:4px;color:var(--secondary-text-color)}
+</style>`;
+
+export const renderChart = (config, data, period, lang, width = 600) => {
+  const t = config.text;
+  const meta = [config.months ? null : periodTitle(period.start, period.end, lang), t.by[data.unit]]
+    .filter(Boolean)
+    .join(" · ");
+  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(meta)}</span></div>`;
+  const info = infoIcon([t.info]);
+  const wrap = (body) => `${STYLE}${CHART_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
+  const { buckets } = data;
+  if (!buckets.some((b) => b.late > 0 || b.values.some((v) => v))) {
+    return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
+  }
+  const lateColor = config.parts[config.parts.length - 1].color;
+  const sums = config.parts.map((_, j) => buckets.reduce((s, b) => s + pos(b.values[j]), 0));
+  const total = sums.reduce((a, b) => a + b, 0);
+  const late = buckets.reduce((s, b) => s + pos(b.late), 0);
+  const legend = `<div class="legend">${(total > 0 ? config.parts : [])
+    .map(
+      (p, j) =>
+        `<span><i class="dot" style="background:${p.color}"></i>${escapeHtml(p.name)} <b>${kwh(lang, sums[j])}</b>${
+          config.group ? "" : ` ${percent(lang, sums[j], total)}`
+        }</span>`
+    )
+    .join("")}${config.compare && diffText(t, lang, sums[0], sums[1]) ? `<span>${escapeHtml(diffText(t, lang, sums[0], sums[1]))}</span>` : ""}${late > 0 ? `<span><i class="dot hatch" style="--c:${lateColor}"></i>${escapeHtml(lateText(config, data, lang))}</span>` : ""}</div>`;
+
+  const W = Math.max(Math.round(width), 240);
+  const H = 220;
+  const L = 40;
+  const R = 4;
+  const T = 8;
+  const B = 22;
+  const n = buckets.length;
+  const cw = (W - L - R) / n;
+  const k = config.parts.length;
+  const bw = Math.max(Math.min(cw * (config.group ? 0.8 : 0.66), config.group ? 12 * k : 32), 1);
+  const tops = buckets.map((b) =>
+    config.group ? Math.max(0, ...b.values.map(pos)) : b.values.reduce((s, v) => s + pos(v), 0) + pos(b.late)
+  );
+  const step = niceStep(Math.max(...tops));
+  const max = Math.max(step, Math.ceil(Math.max(...tops) / step - 1e-9) * step);
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const num = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+  let grid = "";
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${num.format(v)}</text>`;
+  }
+  // From the first bucket after the cutoff on: a shaded area and a line.
+  const c = data.cutoff ? buckets.findIndex((b) => b.start >= data.cutoff) : -1;
+  const after =
+    c >= 0
+      ? `<rect class="after" x="${f1(L + c * cw)}" y="${T}" width="${f1(W - R - L - c * cw)}" height="${H - T - B}"/>${
+          c > 0 ? `<line class="cut" x1="${f1(L + c * cw)}" x2="${f1(L + c * cw)}" y1="${T}" y2="${H - B}"/>` : ""
+        }`
+      : "";
+  // Grouped: one thin bar per part side by side.
+  const grouped = (b, i) => {
+    const gap = k > 1 ? Math.min(2, bw / (4 * k)) : 0;
+    const sub = (bw - gap * (k - 1)) / k;
+    const x0 = L + i * cw + (cw - bw) / 2;
+    return config.parts
+      .map((p, j) => {
+        const v = pos(b.values[j]);
+        if (!(v > 0)) return "";
+        const top = y(v);
+        return `<rect x="${f1(x0 + j * (sub + gap))}" y="${f1(top)}" width="${f1(sub)}" height="${f1(y(0) - top)}" rx="1.5" fill="${p.color}"/>`;
+      })
+      .join("");
+  };
+  const bars = buckets
+    .map((b, i) => {
+      if (config.group) return `<g class="b" data-i="${i}">${grouped(b, i)}</g>`;
+      const x = L + i * cw + (cw - bw) / 2;
+      const segs = [];
+      let base = 0;
+      b.values.forEach((v, j) => {
+        if (pos(v) > 0) {
+          segs.push([base, v, config.parts[j].color]);
+          base += v;
         }
       });
+      if (b.late > 0) segs.push([base, b.late, "url(#late)"]);
+      return `<g class="b" data-i="${i}">${segs
+        .map(([b0, v, fill], s) => {
+          const top = y(b0 + v);
+          const h = Math.max(y(b0) - top - (s < segs.length - 1 ? 0.5 : 0), 0);
+          return `<rect x="${f1(x)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}"${s === segs.length - 1 ? ' rx="2"' : ""} fill="${fill}"/>`;
+        })
+        .join("")}</g>`;
+    })
+    .join("");
+  const every = Math.ceil(n / Math.max(2, Math.floor((W - L) / 56)));
+  const labels = buckets
+    .map((b, i) =>
+      i % every
+        ? ""
+        : `<text x="${f1(L + i * cw + cw / 2)}" y="${H - 6}" text-anchor="middle">${escapeHtml(bucketLabel(b, data.unit, lang, false))}</text>`
+    )
+    .join("");
+  const hits = buckets
+    .map((_, i) => `<rect class="hit" data-i="${i}" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>`)
+    .join("");
+  const pattern = `<defs><pattern id="late" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${lateColor}" fill-opacity=".3"/><line x1="0" y1="0" x2="0" y2="5" stroke="${lateColor}" stroke-width="2"/></pattern></defs>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}">${pattern}<g class="grid">${grid}</g>${after}${bars}${labels}${hits}</svg>`;
+  return wrap(`${legend}<div class="plot">${svg}<div class="tip" hidden></div></div>`);
+};
+
+export const chartCardIds = (config) => [...config.parts.map((p) => p.statistic), config.total].filter(Boolean);
+
+// The element: follows the date picker like the other cards (or shows the
+// last `months` months), fetches by hour or day, redraws at its own width.
+export const chartElement = (Base) =>
+  class extends Base {
+    setConfig(config) {
+      this._config = config;
+      this._key = null;
+      this._sync();
     }
 
-    _select(s) {
-      if (s === this._sel) return;
-      this._sel = s;
-      applySelection(this.shadowRoot, s);
+    set hass(hass) {
+      this._hass = hass;
+      this._sync();
+    }
+
+    connectedCallback() {
+      this._connected = true;
+      if (!this._resizer && typeof ResizeObserver !== "undefined") {
+        this._resizer = new ResizeObserver(() => this._resize());
+        this._resizer.observe(this);
+      }
+      this._sync();
+    }
+
+    disconnectedCallback() {
+      this._connected = false;
+      if (this._unsub) this._unsub();
+      this._unsub = null;
+      this._collection = null;
+      this._key = null;
+      clearTimeout(this._retry);
+      this._retry = null;
+      if (this._resizer) this._resizer.disconnect();
+      this._resizer = null;
+    }
+
+    getCardSize() {
+      return 5;
+    }
+
+    _range() {
+      const now = new Date();
+      if (this._config.months) {
+        return {
+          start: new Date(now.getFullYear(), now.getMonth() - this._config.months + 1, 1),
+          end: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+        };
+      }
+      if (!this._collection) {
+        const collection = pickerCollection(this._hass, this._config.collection_key);
+        if (collection) {
+          this._collection = collection;
+          try {
+            const unsub = collection.subscribe(() => this._sync());
+            this._unsub = typeof unsub === "function" ? unsub : null;
+          } catch (err) {
+            // Changed frontend: keep the period it has now.
+          }
+        } else if (!this._retry && (this._tries = (this._tries || 0) + 1) <= 20) {
+          this._retry = setTimeout(() => {
+            this._retry = null;
+            this._sync();
+          }, 500);
+        }
+      }
+      const c = this._collection;
+      if (openOnLatestShares(c, this._config.collection_key, completeCutoff(this._hass, this._config.complete_until))) {
+        return { start: c.start, end: c.end };
+      }
+      if (c && c.start instanceof Date) {
+        return {
+          start: c.start,
+          end: c.end || new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+        };
+      }
+      return currentMonth(now);
+    }
+
+    _sync() {
+      if (!this._hass || !this._config || !this._connected) return;
+      const { start, end } = this._range();
+      const cutoff = completeCutoff(this._hass, this._config.complete_until);
+      const lang = language(this._hass);
+      const key = `${+start}|${+end}|${cutoff ? +cutoff : ""}|${lang}`;
+      if (key === this._key) return;
+      this._key = key;
+      const now = new Date();
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const until = end < tomorrow ? end : tomorrow;
+      const by = chartUnit(start, end) === "hour" ? "hour" : "day";
+      const load =
+        until > start
+          ? fetchSeries(this._hass, chartCardIds(this._config), start, until, by)
+          : Promise.resolve({});
+      load.then((stats) => {
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._period = { start, end };
+        this._data = chartData(this._config, stats, start, end, cutoff);
+        this._draw();
+      });
+    }
+
+    _resize() {
+      const width = this.clientWidth;
+      if (width && Math.abs(width - (this._width || 0)) > 4) {
+        this._width = width;
+        this._draw();
+      }
+    }
+
+    _draw() {
+      if (!this._data) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const width = this._width ? this._width - 32 : 600;
+      this.shadowRoot.innerHTML = renderChart(this._config, this._data, this._period, this._lang, width);
+      const svg = this.shadowRoot.querySelector("svg");
+      const tip = this.shadowRoot.querySelector(".tip");
+      if (!svg || !tip) return;
+      const hide = () => {
+        svg.classList.remove("hover");
+        for (const g of svg.querySelectorAll(".b.on")) g.classList.remove("on");
+        tip.hidden = true;
+      };
+      const show = (ev) => {
+        const hit = ev.target;
+        if (!hit || !hit.dataset || hit.dataset.i === undefined) return;
+        const i = Number(hit.dataset.i);
+        const html = chartTip(this._config, this._data, i, this._lang);
+        if (!html) {
+          hide();
+          return;
+        }
+        svg.classList.add("hover");
+        for (const g of svg.querySelectorAll(".b.on")) g.classList.remove("on");
+        const bar = svg.querySelector(`.b[data-i="${i}"]`);
+        if (bar) bar.classList.add("on");
+        tip.innerHTML = html;
+        tip.hidden = false;
+        const x = Number(hit.getAttribute("x"));
+        const w = Number(hit.getAttribute("width"));
+        const room = svg.clientWidth || Number(svg.getAttribute("width"));
+        const right = x + w + 8;
+        tip.style.left = `${right + tip.offsetWidth <= room ? right : Math.max(x - 8 - tip.offsetWidth, 0)}px`;
+      };
+      svg.addEventListener("pointerover", show);
+      svg.addEventListener("pointerdown", show);
+      svg.addEventListener("pointerleave", hide);
+    }
+  };
+
+// Row card (#121): its cards in a grid, two per row when there is room,
+// the odd last one across the whole row. Each child gets hass like any card.
+const ROW_STYLE = `<style>
+:host{display:block;height:100%;container-type:inline-size}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ha-section-grid-row-gap,8px) var(--ha-section-grid-column-gap,8px)}
+.grid>:last-child:nth-child(odd){grid-column:1/-1}
+@container (max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>`;
+
+export const rowElement = (Base) =>
+  class extends Base {
+    setConfig(config) {
+      this._config = config;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `${ROW_STYLE}<div class="grid"></div>`;
+      this._grid = this.shadowRoot.querySelector(".grid");
+      this._cards = [];
+      const token = (this._token = {});
+      const helpers = globalThis.window && globalThis.window.loadCardHelpers;
+      if (!helpers) return this._fill(null);
+      return helpers().then((h) => {
+        if (token === this._token) this._fill(h);
+      });
+    }
+
+    // HA's own helper creates core and custom cards alike (and an error
+    // card for a broken config); without it only custom elements work.
+    _make(helpers, card) {
+      const el = helpers
+        ? helpers.createCardElement(card)
+        : document.createElement(card.type.replace(/^custom:/, ""));
+      if (!helpers) el.setConfig(card);
+      if (this._hass) el.hass = this._hass;
+      return el;
+    }
+
+    _fill(helpers) {
+      // A card whose element loads later asks to be built again.
+      const build = (card, i) => {
+        const el = this._make(helpers, card);
+        if (el.addEventListener) {
+          el.addEventListener("ll-rebuild", (ev) => {
+            ev.stopPropagation();
+            const fresh = build(card, i);
+            el.replaceWith(fresh);
+            this._cards[i] = fresh;
+          });
+        }
+        return el;
+      };
+      this._cards = (this._config.cards || []).map(build);
+      for (const el of this._cards) this._grid.appendChild(el);
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      for (const el of this._cards || []) el.hass = hass;
+    }
+
+    getCardSize() {
+      return 2 * Math.ceil(((this._config && this._config.cards) || []).length / 2);
+    }
+  };
+
+// The old period card (#121): a hint in its place.
+export const replacedCard = (Base) =>
+  class extends Base {
+    setConfig() {}
+
+    set hass(hass) {
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px">${escapeHtml(text(hass).replaced)}</div></ha-card>`;
+    }
+
+    getCardSize() {
+      return 1;
     }
   };
 
@@ -1382,7 +2019,7 @@ if (typeof customElements !== "undefined" && !customElements.get(TAG)) {
 }
 if (typeof customElements !== "undefined") {
   for (const [tag, render, ids, size, details] of [
-    [PERIOD_TAG, renderPeriodCard, periodCardIds, 4, true],
+    [OVERVIEW_TAG, renderOverviewCard, overviewCardIds, 6, true],
     [COMMUNITY_TAG, renderCommunityCard, communityCardIds, 2, false],
   ]) {
     if (!customElements.get(tag)) {
@@ -1390,4 +2027,9 @@ if (typeof customElements !== "undefined") {
     }
   }
   if (!customElements.get(STATUS_TAG)) customElements.define(STATUS_TAG, statusElement(HTMLElement));
+  if (!customElements.get(ROW_TAG)) customElements.define(ROW_TAG, rowElement(HTMLElement));
+  if (!customElements.get(CHART_TAG)) customElements.define(CHART_TAG, chartElement(HTMLElement));
+  if (!customElements.get(OLD_PERIOD_TAG)) {
+    customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
+  }
 }

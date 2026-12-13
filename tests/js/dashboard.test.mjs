@@ -13,15 +13,17 @@ import {
   seedDefaultPeriod,
 } from "../../custom_components/eg_austria/frontend/eg-austria-dashboard.js";
 
-// Core cards plus the two cards this script defines.
+// Core cards plus the cards this script defines.
 const KNOWN_CARDS = new Set([
   "energy-date-selection",
   "custom:eg-austria-status-card",
   "heading",
   "markdown",
   "statistics-graph",
-  "custom:eg-austria-period-card",
+  "custom:eg-austria-overview-card",
   "custom:eg-austria-community-card",
+  "custom:eg-austria-row-card",
+  "custom:eg-austria-chart-card",
 ]);
 
 const S = (q) => `eg_austria:home_${q}`;
@@ -70,8 +72,12 @@ const hass = (language, complete = "2026-11-06") => ({
 const EN = hass("en");
 const DE = hass("de-AT");
 
-const cards = (view) => view.sections.flatMap((s) => s.cards);
-const graphs = (view) => cards(view).filter((c) => c.type === "statistics-graph");
+const cards = (view) =>
+  view.sections.flatMap((s) => s.cards).flatMap((c) => (c.cards ? [c, ...c.cards] : [c]));
+// The community cards, inside the row card that follows the overview card.
+const communityOf = (view) => view.sections[0].cards[4].cards;
+// Every chart is our own chart card now (#121).
+const graphs = (view) => cards(view).filter((c) => c.type === "custom:eg-austria-chart-card");
 const titles = (view) => graphs(view).map((c) => c.title);
 const headings = (view) =>
   view.sections.map((s) => (s.cards[0].type === "heading" ? s.cards[0].heading : null));
@@ -103,9 +109,8 @@ test("layout: status row and picker with own cards, picked charts, 12 months", (
       ["markdown", "full"],
       ["custom:eg-austria-status-card", "full"],
       ["energy-date-selection", "full"],
-      ["custom:eg-austria-period-card", "full"],
-      ["custom:eg-austria-community-card", 24],
-      ["custom:eg-austria-community-card", 24],
+      ["custom:eg-austria-overview-card", "full"],
+      ["custom:eg-austria-row-card", "full"],
     ]
   );
 });
@@ -143,7 +148,7 @@ test("status row: short names, Last run and token marked, Energy dashboard link"
   assert.equal(buildView(entry(), DE).sections[0].cards[1].title, "Importstatus");
 });
 
-test("period card: donuts from the statistics, cut at Data complete until", () => {
+test("overview card: splits from the statistics, cut at Data complete until", () => {
   const view = buildView(entry(), EN);
   const card = view.sections[0].cards[3];
   assert.equal(card.collection_key, COLLECTION);
@@ -152,27 +157,26 @@ test("period card: donuts from the statistics, cut at Data complete until", () =
     total: "Total",
     until: "so far, until {date}",
     noData: "No community data for this period yet.",
-    info: "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Hover or tap a segment for the previous period and the best day.",
+    info: "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Each tile shows the communities' part, its share of the total and the previous period; hover a row for the previous period and the best day.",
     best: "Best day {date}: {kwh}",
+    ofTotal: "of {value} in total",
   });
+  // Without € statistics only import and feed-in.
   assert.deepEqual(
-    card.donuts.map((d) => d.info.split(":")[0]),
-    ["Import", "Feed-in"]
-  );
-  assert.deepEqual(
-    card.donuts.map((d) => [d.title, d.say]),
+    card.flows.map((f) => [f.title, f.unit, f.say, f.info.split(":")[0]]),
     [
-      ["Import", "Communities covered {pct} of your import"],
-      ["Feed-in", "Communities took {pct} of your feed-in"],
+      ["Import", "kwh", "Communities covered {pct} of your import", "Import"],
+      ["Feed-in", "kwh", "Communities took {pct} of your feed-in", "Feed-in"],
     ]
   );
-  const [imp, feed] = card.donuts;
+  const [imp, feed] = card.flows;
   assert.deepEqual(imp.parts, [
     {
       name: "Example BEG",
       statistic: S("beg_consumption_from_community"),
       color: "#2f7fd1",
       share: true,
+      settle: [{ slug: "beg", direction: "consumption" }],
     },
     { name: "Supplier", statistic: S("consumption_from_supplier"), color: "#9aa3ad" },
   ]);
@@ -184,27 +188,40 @@ test("period card: donuts from the statistics, cut at Data complete until", () =
       ["Surplus buyer", "#e0a030", false],
     ]
   );
-  // PV donut only with a PV source: self-consumed = PV minus metered feed-in.
+  // Small tiles: total consumption only (no PV source, no €).
+  assert.deepEqual(card.tiles, [
+    {
+      title: "Total consumption",
+      unit: "kwh",
+      statistic: S("consumption"),
+      part: S("consumption_from_community"),
+      say: "{pct} from communities",
+    },
+  ]);
+  // PV tile only with a PV source: used yourself = PV minus metered feed-in.
   const pv = buildView(
     entry({ sources: { feed_in: null, grid_consumption: null, pv: "sensor.pv" } }),
     EN
-  ).sections[0].cards[3].donuts[2];
-  assert.equal(pv.title, "PV");
-  assert.deepEqual(pv.parts[0], {
-    name: "Self-consumed",
+  ).sections[0].cards[3].tiles[1];
+  assert.deepEqual(pv, {
+    title: "PV production",
+    unit: "kwh",
     statistic: "sensor.pv",
-    subtract: S("generation"),
-    color: "#f2c94c",
-    share: true,
+    part: "sensor.pv",
+    partMinus: S("generation"),
+    say: "{pct} used yourself",
+    info: "PV: production minus metered feed-in is what you used yourself.",
   });
-  // No community statistics: no donut has a share, so no card.
+  // No community statistics: no split has a share, so neither card.
   const none = buildView(entry({ community_statistics: {} }), EN);
-  assert.ok(!cards(none).some((c) => c.type === "custom:eg-austria-period-card"));
+  assert.ok(!cards(none).some((c) => /overview/.test(c.type)));
 });
 
 test("community cards: fed in and drawn as a share of all feed-in and import", () => {
   const view = buildView(entry(), EN);
-  const [beg, eeg] = view.sections[0].cards.slice(4);
+  const [beg, eeg] = communityOf(view);
+  // Inside the row card, without grid options of their own.
+  assert.equal(beg.grid_options, undefined);
   assert.equal(beg.name, "Example BEG");
   assert.equal(beg.color, "#2f7fd1");
   assert.equal(beg.collection_key, COLLECTION);
@@ -230,7 +247,7 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
     ["Fed in"]
   );
   assert.equal(eeg.color, "#2aa876");
-  // Three communities: the odd last card takes the full row.
+  // Three communities: all in the row card (its CSS lets the odd last one span the row).
   const three = buildView(
     entry({
       communities: [...entry().communities, { slug: "x", name: "Example X" }],
@@ -242,46 +259,49 @@ test("community cards: fed in and drawn as a share of all feed-in and import", (
     EN
   );
   assert.deepEqual(
-    three.sections[0].cards.slice(4).map((c) => c.grid_options.columns),
-    [24, 24, "full"]
+    communityOf(three).map((c) => c.name),
+    ["Example BEG", "Example EEG", "Example X"]
   );
 });
 
-test("charts: picked-period split in a pair, 12 months in a pair, fixed colours", () => {
+test("charts: our split chart for the picked period and the last 12 months, fixed colours", () => {
   const view = buildView(entry(), EN);
-  assert.deepEqual(titles(view), [
-    "Where the feed-in went",
-    "Where the import came from",
-    "Where the feed-in went, by month",
-    "Where the import came from, by month",
-  ]);
-  const [pickedFeedIn, pickedImport, monthly] = graphs(view);
-  assert.equal(pickedFeedIn.chart_type, "bar-stack");
-  assert.equal(pickedFeedIn.energy_date_selection, true);
+  const charts = cards(view).filter((c) => c.type === "custom:eg-austria-chart-card");
+  assert.deepEqual(
+    charts.map((c) => c.title),
+    ["Where the feed-in went", "Where the import came from", "Where the feed-in went", "Where the import came from"]
+  );
+  const [pickedFeedIn, pickedImport, monthly] = charts;
   assert.equal(pickedFeedIn.collection_key, COLLECTION);
-  assert.deepEqual(pickedFeedIn.grid_options, { columns: 24 });
-  assert.equal(monthly.period, "month");
-  assert.equal(monthly.days_to_show, 365);
-  assert.equal(monthly.energy_date_selection, undefined);
-  assert.deepEqual(monthly.grid_options, { columns: 24 });
-  assert.deepEqual(monthly.entities, [
-    { entity: S("beg_generation_to_community"), name: "Example BEG", color: "#2f7fd1" },
-    { entity: S("eeg_generation_to_community"), name: "Example EEG", color: "#2aa876" },
-    { entity: S("generation_to_surplus"), name: "Surplus buyer", color: "#e0a030" },
+  assert.equal(pickedFeedIn.months, undefined);
+  assert.equal(pickedFeedIn.complete_until, COMPLETE);
+  // Charts sit in row cards, without grid options of their own.
+  assert.equal(pickedFeedIn.grid_options, undefined);
+  assert.equal(monthly.months, 12);
+  assert.equal(monthly.collection_key, undefined);
+  assert.deepEqual(monthly.parts, [
+    { statistic: S("beg_generation_to_community"), name: "Example BEG", color: "#2f7fd1", share: true },
+    { statistic: S("eeg_generation_to_community"), name: "Example EEG", color: "#2aa876", share: true },
+    { statistic: S("generation_to_surplus"), name: "Surplus buyer", color: "#e0a030", share: false },
   ]);
-  // The meter total is not stacked with its parts.
-  assert.ok(!monthly.entities.some((e) => e.entity === S("generation")));
+  // The meter total is not a part: it fills the days after the cutoff.
+  assert.equal(monthly.total, S("generation"));
+  assert.equal(pickedImport.total, S("consumption"));
+  assert.equal(pickedFeedIn.text.say, "{pct} to communities");
+  assert.equal(pickedImport.text.say, "{pct} from communities");
   // A community without the statistic is left out.
   assert.deepEqual(
-    pickedImport.entities.map((e) => [e.name, e.color]),
+    pickedImport.parts.map((p) => [p.name, p.color]),
     [
       ["Example BEG", "#2f7fd1"],
       ["Supplier", "#9aa3ad"],
     ]
   );
+  // No core statistics-graph left for the splits.
+  assert.ok(!cards(view).some((c) => c.type === "statistics-graph"));
 });
 
-test("an odd last chart takes the full row", () => {
+test("a single chart still sits in a row card (its CSS spans the row)", () => {
   const view = buildView(
     entry({
       statistics: { generation_to_surplus: S("generation_to_surplus") },
@@ -289,8 +309,10 @@ test("an odd last chart takes the full row", () => {
     }),
     EN
   );
-  const only = graphs(view).filter((c) => c.title === "Where the feed-in went");
-  assert.deepEqual(only[0].grid_options, { columns: "full" });
+  const row = view.sections[1].cards[0];
+  assert.equal(row.type, "custom:eg-austria-row-card");
+  assert.deepEqual(row.grid_options, { columns: "full" });
+  assert.deepEqual(row.cards.map((c) => c.title), ["Where the feed-in went"]);
 });
 
 test("source cards only for sources that are set; meter check follows the picker", () => {
@@ -303,19 +325,18 @@ test("source cards only for sources that are set; meter check follows the picker
   );
   assert.equal(headings(view).at(-1), "Your own sources");
   const pv = graphs(view).find((c) => c.title === "PV production, feed-in and communities");
-  assert.equal(pv.chart_type, "bar");
-  assert.equal(pv.period, "month");
-  assert.deepEqual(pv.grid_options, { columns: 24 });
+  // Bars side by side by month, no cutoff, no difference line.
+  assert.deepEqual([pv.group, pv.months, pv.compare, pv.total], [true, 12, undefined, undefined]);
+  assert.equal(pv.grid_options, undefined);
   assert.deepEqual(
-    pv.entities.map((e) => e.color),
+    pv.parts.map((p) => p.color),
     ["#f2c94c", "#6c757f", "#2f7fd1"]
   );
   const check = graphs(view).find((c) => c.title === "Metered vs your feed-in source");
-  assert.equal(check.chart_type, "bar");
-  assert.equal(check.energy_date_selection, true);
-  assert.deepEqual(check.grid_options, { columns: 24 });
+  assert.deepEqual([check.group, check.compare, check.collection_key], [true, true, COLLECTION]);
+  assert.equal(check.text.diff, "Your source vs metered: {pct}");
   assert.deepEqual(
-    check.entities.map((e) => [e.entity, e.color]),
+    check.parts.map((p) => [p.statistic, p.color]),
     [
       [S("generation"), "#0b8fd6"],
       ["sensor.inverter_feed_in", "#7c5cd6"],
@@ -326,9 +347,11 @@ test("source cards only for sources that are set; meter check follows the picker
 
 test("German labels", () => {
   const view = buildView(entry(), DE);
-  assert.ok(titles(view).includes("Wohin die Einspeisung ging, pro Monat"));
-  const [, , , period, beg] = view.sections[0].cards;
-  assert.equal(period.donuts[0].title, "Bezug");
+  assert.ok(cards(view).some((c) => c.title === "Wohin die Einspeisung ging" && c.text.by.month === "pro Monat"));
+  const [, , , period] = view.sections[0].cards;
+  const [beg] = communityOf(view);
+  assert.equal(period.flows[0].title, "Bezug");
+  assert.equal(period.tiles[0].title, "Gesamtverbrauch");
   assert.equal(period.text.until, "bisher, bis {date}");
   assert.equal(headings(view)[2], "Letzte 12 Monate");
   assert.equal(beg.rows[0].name, "Eingespeist");
@@ -463,54 +486,68 @@ const moneyEntry = () => {
   });
 };
 
-test("€: parts, donut lines and settled months in the period card", () => {
+test("€: cost and income splits, balance and savings tiles, settled months", () => {
   const card = buildView(moneyEntry(), EN).sections[0].cards[3];
   assert.deepEqual(card.settled, moneyEntry().settled);
   assert.equal(card.text.provisional, "provisional");
   assert.match(card.text.moneyInfo, /^€: community amounts are provisional/);
   assert.match(card.text.moneyInfo, /prices Zero kWh at the standard rate/);
-  const [imp, feed] = card.donuts;
-  assert.deepEqual(imp.money, [
-    {
-      name: "Cost",
-      statistic: S("consumption_eur"),
-      settle: [
-        { slug: "beg", direction: "consumption" },
-        { slug: "eeg", direction: "consumption" },
-      ],
-    },
-    {
-      name: "Saved",
-      statistic: S("import_savings_eur"),
-      settle: [
-        { slug: "beg", direction: "consumption" },
-        { slug: "eeg", direction: "consumption" },
-      ],
-    },
-  ]);
-  assert.equal(imp.parts[0].money, S("beg_consumption_eur"));
-  assert.deepEqual(imp.parts[0].settle, [{ slug: "beg", direction: "consumption" }]);
-  // Supplier: its energy cost at the supplier price, no settlement marker.
-  assert.equal(imp.parts[1].money, S("supplier_eur"));
-  assert.equal(imp.parts[1].settle, undefined);
-  // Feed-in: compensation (community + surplus) when there is a surplus price.
-  assert.equal(feed.money[0].statistic, S("feed_in_total_eur"));
   assert.deepEqual(
-    feed.parts.map((p) => p.money),
-    [S("beg_feed_in_eur"), S("eeg_feed_in_eur"), S("surplus_eur")]
+    card.flows.map((f) => [f.title, f.unit]),
+    [
+      ["Import", "kwh"],
+      ["Feed-in", "kwh"],
+      ["Cost", "eur"],
+      ["Income", "eur"],
+    ]
   );
-  assert.equal(feed.parts[2].settle, undefined);
-  // Without a surplus price: community income only.
+  const [, , cost, income] = card.flows;
+  // Cost: BEG's € (EEG has none here), the rest is the supplier's energy cost.
+  assert.deepEqual(cost.parts, [
+    {
+      name: "Example BEG",
+      statistic: S("beg_consumption_eur"),
+      color: "#2f7fd1",
+      share: true,
+      settle: [{ slug: "beg", direction: "consumption" }],
+    },
+    { name: "Supplier", statistic: S("supplier_eur"), color: "#9aa3ad" },
+  ]);
+  // Income: both communities, the rest is the surplus income.
+  assert.deepEqual(
+    income.parts.map((p) => [p.statistic, p.settle]),
+    [
+      [S("beg_feed_in_eur"), [{ slug: "beg", direction: "generation" }]],
+      [S("eeg_feed_in_eur"), [{ slug: "eeg", direction: "generation" }]],
+      [S("surplus_eur"), undefined],
+    ]
+  );
+  assert.deepEqual(
+    card.tiles.map((t) => [t.title, t.statistic, t.minus, t.signed]),
+    [
+      ["Total consumption", S("consumption"), undefined, undefined],
+      ["Community balance", S("feed_in_eur"), S("consumption_eur"), true],
+      ["Saved vs supplier", S("import_savings_eur"), undefined, true],
+    ]
+  );
+  assert.deepEqual(card.tiles[1].settle, [
+    { slug: "beg", direction: "generation" },
+    { slug: "eeg", direction: "generation" },
+    { slug: "beg", direction: "consumption" },
+    { slug: "eeg", direction: "consumption" },
+  ]);
+  assert.match(card.tiles[1].info, /^Community balance: what the communities paid you/);
+  // Without a surplus or supplier price: communities only, no rest.
   const plain = moneyEntry();
-  delete plain.statistics.feed_in_total_eur;
   delete plain.statistics.surplus_eur;
-  const plainFeed = buildView(plain, EN).sections[0].cards[3].donuts[1];
-  assert.equal(plainFeed.money[0].statistic, S("feed_in_eur"));
-  assert.equal(plainFeed.parts[2].money, undefined);
+  delete plain.statistics.supplier_eur;
+  const [, , plainCost, plainIncome] = buildView(plain, EN).sections[0].cards[3].flows;
+  assert.equal(plainCost.parts.length, 1);
+  assert.equal(plainIncome.parts.length, 2);
 });
 
 test("€: community cards get € per row, savings and settled months", () => {
-  const [beg, eeg] = buildView(moneyEntry(), DE).sections[0].cards.slice(4);
+  const [beg, eeg] = communityOf(buildView(moneyEntry(), DE));
   assert.deepEqual(beg.rows[0].settle, [{ slug: "beg", direction: "generation" }]);
   assert.equal(beg.rows[0].money, S("beg_feed_in_eur"));
   assert.equal(beg.rows[1].money, S("beg_consumption_eur"));
@@ -520,7 +557,7 @@ test("€: community cards get € per row, savings and settled months", () => {
   assert.deepEqual(beg.settled, moneyEntry().settled);
   assert.equal(eeg.rows[0].money, S("eeg_feed_in_eur"));
   // No € statistics: cards as before (no settled map, no € texts).
-  const [old] = buildView(entry(), EN).sections[0].cards.slice(4);
+  const [old] = communityOf(buildView(entry(), EN));
   assert.equal(old.settled, undefined);
   assert.equal(old.text.moneyInfo, undefined);
   assert.equal(buildView(entry(), EN).sections[0].cards[3].settled, undefined);

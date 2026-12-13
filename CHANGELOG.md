@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dashboard: the donut card under the date picker is replaced by an
+  **overview card** with tiles for import, feed-in, cost and income (the
+  communities' part, its share, a bar and a row per community and the rest,
+  the previous period), plus total consumption, PV, the **community balance**
+  (income minus cost) and savings vs the supplier. The community cards sit two
+  per row in one row card on any screen with room for them, and so do the
+  chart pairs (before, a 3-column view made each two thirds wide). The two
+  split charts (picked period and last 12 months) are now our own SVG bar
+  chart: the tiles' colours, kWh and share per part in the legend, one tooltip
+  per bar, and days after *Data complete until* hatched with the meter total
+  instead of looking like 100 % surplus or supplier. *Your own sources* use
+  the same chart with bars side by side, and the two meter checks show the
+  difference between your source and the metered value. The date picker
+  opens on the latest month with community shares instead of an empty current
+  month. A taken-control dashboard shows a hint in
+  place of the old period card (#121).
+
 ## [0.2.2] - 2026-12-04
 
 Access tokens from the portal page and shared invoices across locations
