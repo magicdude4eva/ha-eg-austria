@@ -614,8 +614,8 @@ bleibt.
 
 ## Energiegemeinschafts-Dashboard
 
-Die Integration bringt ein fertiges Dashboard mit: Standardkarten und zwei
-kleine eigene Karten, die der Datumsauswahl folgen. Es verwendet die
+Die Integration bringt ein fertiges Dashboard mit: die Datumsauswahl von
+Home Assistant und eigene Karten und Diagramme, die ihr folgen. Es verwendet die
 Statistiken deines Eintrags und die gewählten
 [Vergleichsquellen](#vergleichsquellen) und lässt Karten für nicht gesetzte
 Quellen weg.
@@ -638,7 +638,7 @@ gestartet ist (nach ein bis zwei Minuten).
 Der Dialog schlägt den Titel *Energiegemeinschaft* und das Symbol
 `mdi:home-group` vor; beides lässt sich ändern.
 
-![Das Energiegemeinschafts-Dashboard: Verzögerungshinweis, Datumsauswahl, Ringe für Bezug, Einspeisung und PV, eine Karte pro Gemeinschaft und die Tagesaufteilung](docs/images/dashboard.png)
+![Die Karten unter der Datumsauswahl: Übersichtskacheln für Bezug, Einspeisung, Kosten und Ertrag mit einem Balken pro Gemeinschaft, kleine Kacheln für Verbrauch, PV, Gemeinschafts-Saldo und Ersparnis und eine Karte pro Gemeinschaft](docs/images/dashboard.png)
 
 *Beispiel mit erfundenen Daten.*
 
@@ -646,11 +646,12 @@ Was es zeigt, eine Ansicht pro EG-Austria-Eintrag, von oben nach unten:
 
 | Teil | Karten |
 |---|---|
-| Gewählter Zeitraum | Ein Hinweis zu den zwei Verzögerungen (Gemeinschaftsanteile vollständig bis *Daten vollständig bis*, Zählerwerte bis *Zählerdaten bis*); der **Importstatus** in einer Zeile: *Daten vollständig bis*, *Zählerdaten bis*, *Letzter Lauf* (grün bei OK, orange, wenn ein späterer Lauf aufholt: teilweise, Wartung, Ratenlimit; rot, wenn du eingreifen musst: Anmeldung fehlgeschlagen, Portal geändert, nicht verfügbar), *Letzter Import*, *Token läuft ab* als Datum (orange in den letzten zwei Wochen, rot nach Ablauf) und ein Link zum Energie-Dashboard; ein Klick auf einen Wert öffnet seine Details. Dann eine Datumsauswahl, die mit dem **aktuellen Monat** öffnet; mit ‹ › zu früheren Monaten blättern oder eine Woche, ein Jahr oder einen beliebigen Zeitraum wählen. Darunter, der Auswahl folgend: die **Zeitraumkarte** mit drei Ringen: *Bezug* (aus jeder Gemeinschaft und vom Lieferanten, mit dem Anteil, den Gemeinschaften gedeckt haben), *Einspeisung* (an jede Gemeinschaft und an den Überschussabnehmer, mit dem Anteil der Gemeinschaften) und, mit PV-Quelle, *PV* (selbst verbraucht vs. eingespeist); dann **eine Karte pro Gemeinschaft** mit den eingespeisten und bezogenen kWh und ihrem Anteil an deiner gesamten Einspeisung und deinem Bezug; mit €-Statistiken zeigen beide Karten € neben den kWh (siehe unten); dann wohin die Einspeisung ging und woher der Bezug kam, pro Tag |
-| Letzte 12 Monate | Dieselben zwei Aufteilungen pro Monat |
-| Deine eigenen Quellen | Mit PV-Quelle PV-Erzeugung vs. gemessene Einspeisung vs. Gemeinschaften pro Monat; mit Einspeise- oder Netzbezugsquelle gemessen vs. deine Quelle im gewählten Zeitraum, als Balken nebeneinander (die beiden stimmen eng überein, Linien würden sich verdecken) |
+| Gewählter Zeitraum | Ein Hinweis zu den zwei Verzögerungen (Gemeinschaftsanteile vollständig bis *Daten vollständig bis*, Zählerwerte bis *Zählerdaten bis*); der **Importstatus** in einer Zeile: *Daten vollständig bis*, *Zählerdaten bis*, *Letzter Lauf* (grün bei OK, orange, wenn ein späterer Lauf aufholt: teilweise, Wartung, Ratenlimit; rot, wenn du eingreifen musst: Anmeldung fehlgeschlagen, Portal geändert, nicht verfügbar), *Letzter Import*, *Token läuft ab* als Datum (orange in den letzten zwei Wochen, rot nach Ablauf) und ein Link zum Energie-Dashboard; ein Klick auf einen Wert öffnet seine Details. Dann eine Datumsauswahl, die mit dem **neuesten Monat mit Gemeinschaftsanteilen** öffnet: dem aktuellen Monat, sobald er welche hat, sonst dem Monat von *Daten vollständig bis* (in den ersten etwa zwei Wochen eines Monats also dem Vormonat). Mit ‹ › zu anderen Monaten blättern, *Jetzt* für den aktuellen Monat oder eine Woche, ein Jahr oder einen beliebigen Zeitraum wählen; nach deiner Wahl verschiebt das Dashboard die Auswahl bis zum Neuladen der Seite nicht mehr. Darunter, der Auswahl folgend: die **Übersichtskarte** mit vier Kacheln: *Bezug* (aus den Gemeinschaften, mit ihrem Anteil an deinem gesamten Bezug), *Einspeisung* (an die Gemeinschaften, mit ihrem Anteil) und mit €-Statistiken *Kosten* (an die Gemeinschaften bezahlt; der Rest sind die Energiekosten beim Lieferanten) und *Ertrag* (von den Gemeinschaften bezahlt; der Rest ist der Überschuss-Ertrag); jede Kachel hat einen Balken, eine Zeile pro Gemeinschaft und für den Rest und den Vorzeitraum unter der Summe. Unter den vier: *Gesamtverbrauch* (Anteil aus Gemeinschaften), mit PV-Quelle *PV-Erzeugung* (Anteil selbst verbraucht), der **Gemeinschafts-Saldo** (Ertrag von den Gemeinschaften minus Kosten) und *Gespart ggü. Lieferant*. Dann **eine Karte pro Gemeinschaft**, zwei nebeneinander, wenn der Bildschirm Platz hat, mit den eingespeisten und bezogenen kWh und ihrem Anteil an deiner gesamten Einspeisung und deinem Bezug, mit € daneben (siehe unten); dann **wohin die Einspeisung ging** und **woher der Bezug kam**: ein eigenes Balkendiagramm pro Tag (pro Stunde für einen einzelnen Tag, pro Monat für längere Zeiträume) in den Farben der Kacheln, mit kWh und Anteil jedes Teils in der Legende und allen Teilen eines Balkens im Tooltip. Tage ab *Daten vollständig bis* haben noch keine Gemeinschaftsaufteilung: ihr Balken zeigt die Zählersumme, schraffiert, hinter einer gestrichelten Linie |
+| Letzte 12 Monate | Dieselben zwei Diagramme pro Monat; ein nur teilweise aufgeteilter Monat zeigt den Rest schraffiert obenauf |
+| Deine eigenen Quellen | Mit PV-Quelle PV-Erzeugung vs. gemessene Einspeisung vs. Gemeinschaften pro Monat; mit Einspeise- oder Netzbezugsquelle gemessen vs. deine Quelle im gewählten Zeitraum, als Balken nebeneinander (die beiden stimmen eng überein, Linien würden sich verdecken), mit der Abweichung in % in der Legende (ganzer Zeitraum) und im Tooltip (pro Balken). Dasselbe Diagramm wie oben, also ohne Zusatz *(Änderung)* |
 
-Diagramme stehen auf breiten Bildschirmen paarweise nebeneinander, am Handy
+Diagramme und Gemeinschaftskarten stehen paarweise nebeneinander, wann immer
+der Bildschirm Platz hat (auch in einer Ansicht mit drei Spalten), am Handy
 untereinander. Jede Gemeinschaft behält in allen Diagrammen ihre Farbe (die
 erste blau, die zweite grün), der Überschussabnehmer ist orange, der
 Lieferant grau. Die Beschriftungen folgen der Sprache deines Profils
@@ -663,38 +664,42 @@ noch keine Gemeinschaftsdaten hat: Gemeinschaftsanteile kommen etwa zwei
 Wochen später. Die neuesten Tage zeigen Einspeisung und Bezug, aber noch keine
 Gemeinschaftsaufteilung, bis das Portal sie hat (*Daten vollständig bis*).
 
-Das (i) in der Ecke der Zeitraum- und Gemeinschaftskarten erklärt, wie ihre
-Zahlen zustande kommen. Fahre über ein Ringsegment oder seine Legendenzeile
-(am Handy antippen), dann zeigt die Mitte Anteil und kWh, darunter steht
-derselbe Teil im Vorzeitraum mit der Änderung in % und der beste Tag; ein
-Klick oder Tippen hält die Auswahl, bis du erneut klickst. Zeitraum- und Gemeinschaftskarten zählen nur bis *Daten vollständig bis*,
+Das (i) in der Ecke der Übersichts- und Gemeinschaftskarten erklärt, wie ihre
+Zahlen zustande kommen. Fahre über eine Zeile einer kWh-Kachel (am Handy lange
+drücken), dann siehst du denselben Teil im Vorzeitraum mit der Änderung in %
+und den besten Tag; über einem Balkensegment stehen sein Name und Wert.
+Übersichts- und Gemeinschaftskarten zählen nur bis *Daten vollständig bis*,
 damit alle Zahlen darin dieselben Tage abdecken; im aktuellen Monat steht dort
 *bisher, bis* zu diesem Tag. Den gewählten Zeitraum lesen sie über ein
 Detail des Frontends, das keine öffentliche Schnittstelle ist; ändert ein
 Home-Assistant-Update es, zeigen sie stattdessen den aktuellen Monat. Die
 Datumsauswahl selbst zeigt das Jahr nur für Monate außerhalb des aktuellen
 Jahres (ein Home-Assistant-Detail ohne Einstellung); die Gemeinschaftskarten
-zeigen es immer. In den eingebauten
-Diagrammen hängt Home Assistant an jeden Reihennamen *(Änderung)* an: die kWh
-in diesem Balken (die Änderung des Zählerstands); das lässt sich nicht
-ausblenden.
+zeigen es immer.
 
-**€ in den Karten.** Sobald es die [Geld-Statistiken](#geld) gibt, zeigt
-jedes Gemeinschaftssegment der Ringe *Bezug* und *Einspeisung* seine €
-(Kosten oder Ertrag), der Überschussabnehmer seinen Überschuss-Ertrag (mit
-Überschusspreis) und jeder Ring eine Zeile mit den Summen: *Kosten* und
-*Gespart* (mit Lieferantenpreis) unter *Bezug*, *Ertrag* unter *Einspeisung*
-(mit Überschusspreis Gemeinschaftsertrag plus Überschuss-Ertrag). Die
+**€ in den Karten.** Sobald es die [Geld-Statistiken](#geld) gibt, ergänzt
+die Übersichtskarte *Kosten* und *Ertrag*: € pro Gemeinschaft, dazu als Rest
+die Energiekosten beim Lieferanten (mit Lieferantenpreis) und der
+Überschuss-Ertrag (mit Überschusspreis). Der *Gemeinschafts-Saldo* ist Ertrag
+minus Kosten mit den Gemeinschaften; er ist negativ (rot), wenn du mehr
+beziehst als einspeist, was für ein Mitglied ohne viel Überschuss normal ist.
+Auch *Gespart ggü. Lieferant* kann negativ sein, wenn der Preis einer
+Gemeinschaft über dem Energiepreis deines Lieferanten liegt. Die
 Gemeinschaftskarten zeigen € neben eingespeist und bezogen und mit
-Lieferantenpreis *Gespart*. Beträge heißen **abgerechnet**, wenn die
-EG Austria jeden Monat des gewählten Zeitraums für diese Gemeinschaft und
-Richtung abgerechnet hat, sonst *vorläufig* oder *teilweise abgerechnet*
-(kursiv); die Gemeinschaftskarte zeigt das neben dem Zeitraum. Die
-abgerechneten Monate werden beim Laden des Dashboards gelesen; nach einem
-Lauf also neu laden, um eine neue Abrechnung zu sehen. Der Lieferantenteil
-von *Bezug* zeigt mit Lieferantenpreis die Energiekosten beim Lieferanten (nur
-der Energieanteil, ohne Grundpreis und Netzentgelte, also nicht deine
-Lieferantenrechnung).
+Lieferantenpreis *Gespart*. Beträge heißen **abgerechnet** (mit Häkchen), wenn
+die EG Austria jeden Monat des gewählten Zeitraums für diese Gemeinschaft und
+Richtung abgerechnet hat, sonst *vorläufig* (Uhr) oder *teilweise
+abgerechnet* (halber Kreis), kursiv; die Gemeinschaftskarte zeigt das neben
+dem Zeitraum. Die abgerechneten Monate werden beim Laden des Dashboards
+gelesen; nach einem Lauf also neu laden, um eine neue Abrechnung zu sehen. Der
+Lieferantenteil von *Kosten* sind mit Lieferantenpreis die Energiekosten beim
+Lieferanten (nur der Energieanteil, ohne Grundpreis und Netzentgelte, also
+nicht deine Lieferantenrechnung).
+
+**Dashboard früher übernommen?** Ein Dashboard, für das du die Kontrolle
+übernommen hast, hat noch die alte Zeitraumkarte mit Ringen; sie zeigt jetzt
+einen Hinweis. Entferne sie oder füge das Dashboard neu hinzu, um die neuen
+Karten zu bekommen.
 
 Die € weichen von der *Energieanalyse* im Portal (*Ausgaben*, *Einkünfte*)
 ab: das Portal bewertet Zero-kWh zum Standardtarif ("Zero-Option nicht

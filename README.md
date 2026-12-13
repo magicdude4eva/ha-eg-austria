@@ -596,8 +596,8 @@ understated ([#76](https://github.com/magicdude4eva/ha-eg-austria/issues/76)).
 
 ## Energy community dashboard
 
-The integration brings a ready-made dashboard: core cards plus cards of its
-own that follow the date picker. It uses your entry's statistics and
+The integration brings a ready-made dashboard: Home Assistant's date picker
+plus cards and charts of its own that follow it. It uses your entry's statistics and
 the [comparison sources](#comparison-sources) you picked, and leaves out cards
 for sources you didn't set.
 
@@ -661,9 +661,9 @@ communities; it is negative (red) when you draw more than you feed in, which
 is normal for a member without much surplus. *Saved vs supplier* can be
 negative too, when a community's price is above your supplier's energy price.
 The community cards show € next to fed in and drawn, and *Saved* with a
-supplier price. Amounts are marked **settled** when EG Austria has billed every
-month of the picked period for that community and direction, else
-*provisional* or *partly settled* (in italics); the community card shows the
+supplier price. Amounts are marked **settled** (with a tick) when EG Austria has billed
+every month of the picked period for that community and direction, else
+*provisional* (clock) or *partly settled* (half circle), in italics; the community card shows the
 marker next to the period. The settled months are read when the dashboard
 loads, so reload it after a run to see a new settlement. The supplier part of
 *Cost* is the supplier energy cost with a supplier price (energy part only,

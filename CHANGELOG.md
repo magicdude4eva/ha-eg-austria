@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
+New dashboard: overview tiles, our own charts, and it opens on the latest
+month with community shares (#121).
+
 ### Changed
 
 - Dashboard: the donut card under the date picker is replaced by an
@@ -25,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   opens on the latest month with community shares instead of an empty current
   month. A taken-control dashboard shows a hint in
   place of the old period card (#121).
+- README (English and German): dashboard section for the new cards and
+  charts.
 
 ## [0.2.2] - 2026-12-04
 
@@ -362,7 +369,8 @@ First release. Requires Home Assistant 2026.11.0 or later.
   data updates, troubleshooting, removal), a German README and a privacy
   statement ([PRIVACY.md](PRIVACY.md)).
 
-[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.2...HEAD
+[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.3...HEAD
+[0.2.3]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.2...0.2.3
 [0.2.2]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.4...0.2.2
 [0.2.1.4]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.3...0.2.1.4
 [0.2.1.3]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.2...0.2.1.3
