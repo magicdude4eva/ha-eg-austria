@@ -1,4 +1,4 @@
-// The two cards that follow the date picker (#61). Synthetic numbers only.
+// The cards that follow the date picker (#61, #121). Synthetic numbers only.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -10,18 +10,19 @@ import {
   currentMonth,
   fetchDaily,
   fetchTotals,
-  applySelection,
   previousPeriod,
   segmentDetail,
   settlementState,
   infoIcon,
-  periodCardIds,
+  flowCardIds,
+  overviewCardIds,
   periodTitle,
   pickerCard,
   pickerCollection,
   periodMonths,
   renderCommunityCard,
-  renderPeriodCard,
+  renderFlowCard,
+  renderOverviewCard,
   renderStatusCard,
   statusElement,
 } from "../../custom_components/eg_austria/frontend/eg-austria-dashboard.js";
@@ -32,14 +33,16 @@ const TEXT = {
   total: "Total",
   until: "so far, until {date}",
   noData: "No community data for this period yet.",
+  ofTotal: "of {value} in total",
 };
 const PERIOD = {
   collection_key: "energy_eg_austria_home_dashboard",
   complete_until: "sensor.complete",
   text: TEXT,
-  donuts: [
+  flows: [
     {
       title: "Import",
+      unit: "kwh",
       info: "Import: from each community.",
       say: "Communities covered {pct} of your import",
       parts: [
@@ -47,16 +50,28 @@ const PERIOD = {
         { name: "Supplier", statistic: "s:supplier", color: "#9aa3ad" },
       ],
     },
+  ],
+  tiles: [
     {
-      title: "PV",
-      say: "You used {pct} of your PV yourself",
-      parts: [
-        { name: "Self-consumed", statistic: "s:pv", subtract: "s:gen", color: "#f2c94c", share: true },
-        { name: "Fed in", statistic: "s:gen", color: "#6c757f" },
-      ],
+      title: "Total consumption",
+      unit: "kwh",
+      statistic: "s:cons",
+      part: "s:a_in",
+      say: "{pct} from communities",
+    },
+    {
+      title: "PV production",
+      unit: "kwh",
+      statistic: "s:pv",
+      part: "s:pv",
+      partMinus: "s:gen",
+      say: "{pct} used yourself",
+      info: "PV: production minus feed-in.",
     },
   ],
 };
+// The PV self-consumed part the row details know (PV minus feed-in).
+const PV_PART = { name: "Self-consumed", statistic: "s:pv", subtract: "s:gen" };
 const COMMUNITY = {
   collection_key: "energy_eg_austria_home_dashboard",
   complete_until: "sensor.complete",
@@ -68,7 +83,7 @@ const COMMUNITY = {
     { statistic: "s:a_in", name: "Drawn", total: null, of: "{pct} of your import" },
   ],
 };
-const TOTALS = { "s:a_in": 25, "s:supplier": 75, "s:pv": 200, "s:gen": 150, "s:a_out": 30 };
+const TOTALS = { "s:a_in": 25, "s:supplier": 75, "s:cons": 100, "s:pv": 200, "s:gen": 150, "s:a_out": 30 };
 
 const october = { start: new Date(2030, 9, 1), end: new Date(2030, 9, 31, 23, 59, 59, 999) };
 
@@ -108,31 +123,36 @@ test("cutoff: the day after Data complete until, cut only inside the period", ()
   });
 });
 
-test("period card: totals, shares, PV minus feed-in, names escaped", () => {
+test("overview card: community part, share, total, rest, small tiles, names escaped", () => {
   const period = clipPeriod(october, new Date(2030, 9, 7));
-  const html = renderPeriodCard(PERIOD, TOTALS, period, "en");
+  const html = renderOverviewCard(PERIOD, TOTALS, period, "en");
   // No title (it sits under the picker), only how far the data goes.
   assert.doesNotMatch(html, /<h2>|October 2030/);
   assert.match(html, /So far, until Oct 6/);
-  assert.doesNotMatch(renderPeriodCard(PERIOD, TOTALS, clipPeriod(october, null), "en"), /until/);
-  assert.match(html, /Communities covered 25\.0 % of your import/);
-  assert.match(html, /A &amp; B/);
-  assert.match(html, /100\.0 kWh/);
-  // PV 200, fed in 150: 50 self-consumed, 25 %.
-  assert.match(html, /You used 25\.0 % of your PV yourself/);
-  assert.match(html, /50\.0 kWh/);
-  // A missing statistic leaves its part out instead of breaking the card.
-  const partial = renderPeriodCard(PERIOD, { ...TOTALS, "s:supplier": null }, period, "en");
-  assert.match(partial, /Communities covered 100\.0 % of your import/);
-  const empty = renderPeriodCard(PERIOD, {}, { ...period, empty: true }, "en");
+  assert.doesNotMatch(renderOverviewCard(PERIOD, TOTALS, clipPeriod(october, null), "en"), /until/);
+  // Import: the communities' 25 of 100 kWh is the big number, 25 % its share.
+  assert.match(html, /<span class="pct" title="Communities covered 25\.0 % of your import">25\.0 %<\/span>/);
+  assert.match(html, /<div class="big">25\.0 kWh<\/div><div class="sub">of 100\.0 kWh in total<\/div>/);
+  // One bar segment and one row per part.
+  assert.match(html, /<i style="width:25\.0%;background:#2f7fd1" title="A &amp; B: 25\.0 kWh"><\/i><i style="width:75\.0%;background:#9aa3ad"/);
+  assert.match(html, /<span class="name">A &amp; B<\/span><span class="v">25\.0 kWh<\/span>/);
+  assert.match(html, /<span class="name">Supplier<\/span><span class="v">75\.0 kWh<\/span>/);
+  // Small tiles: consumption 100, 25 % from communities; PV 200, 50 used (25 %).
+  assert.match(html, /<div class="tile small"><div class="th"><span class="name">Total consumption<\/span><\/div><div class="big">100\.0 kWh<\/div><div class="sub">25\.0 % from communities<\/div>/);
+  assert.match(html, /<div class="big">200\.0 kWh<\/div><div class="sub">25\.0 % used yourself<\/div>/);
+  // A missing statistic leaves its part or tile out instead of breaking the card.
+  const partial = renderOverviewCard(PERIOD, { ...TOTALS, "s:supplier": null, "s:pv": null }, period, "en");
+  assert.match(partial, /title="Communities covered 100\.0 % of your import"/);
+  assert.doesNotMatch(partial, /PV production/);
+  const empty = renderOverviewCard(PERIOD, {}, { ...period, empty: true }, "en");
   assert.match(empty, /No community data for this period yet\./);
-  assert.deepEqual(periodCardIds(PERIOD), ["s:a_in", "s:supplier", "s:pv", "s:gen", "s:gen"]);
+  assert.deepEqual(overviewCardIds(PERIOD), ["s:a_in", "s:supplier", "s:cons", "s:a_in", "s:pv", "s:pv", "s:gen"]);
 });
 
 test("info icon: native tooltip, or ha-tooltip once the frontend has it", () => {
-  const html = renderPeriodCard(PERIOD, TOTALS, clipPeriod(october, null), "en");
+  const html = renderOverviewCard(PERIOD, TOTALS, clipPeriod(october, null), "en");
   assert.match(html, /<ha-svg-icon id="info" path="M11,9H13V7H11/);
-  assert.match(html, /title="Totals &amp; more\.\n\nImport: from each community\."/);
+  assert.match(html, /title="Totals &amp; more\.\n\nImport: from each community\.\n\nPV: production minus feed-in\."/);
   assert.match(renderCommunityCard(COMMUNITY, TOTALS, clipPeriod(october, null), "en"), /title="Totals &amp; more\."/);
   assert.equal(infoIcon([null, ""]), "");
   globalThis.customElements = { get: (tag) => (tag === "ha-tooltip" ? class {} : undefined) };
@@ -391,14 +411,13 @@ const EXTRA = {
 };
 
 test("segment detail: previous period with change, best day before the cut", () => {
-  const part = PERIOD.donuts[0].parts[0];
+  const part = PERIOD.flows[0].parts[0];
   assert.equal(
     segmentDetail(part, 25, EXTRA, "en", TEXT),
     "September 2030: 50.0 kWh (-50 %)\nBest day Oct 2: 9.3 kWh"
   );
   // PV self-consumed per day: PV minus feed-in (15 on the 1st, 2 on the 2nd).
-  const pv = PERIOD.donuts[1].parts[0];
-  assert.equal(segmentDetail(pv, 50, EXTRA, "en", TEXT), "September 2030: 80.0 kWh (-38 %)\nBest day Oct 1: 15.0 kWh");
+  assert.equal(segmentDetail(PV_PART, 50, EXTRA, "en", TEXT), "September 2030: 80.0 kWh (-38 %)\nBest day Oct 1: 15.0 kWh");
   // Nothing before: no change; nothing at all: empty.
   assert.equal(
     segmentDetail(part, 25, { previous: { totals: { "s:a_in": 0 }, label: "Sep" } }, "en", TEXT),
@@ -407,61 +426,20 @@ test("segment detail: previous period with change, best day before the cut", () 
   assert.equal(segmentDetail(part, 25, {}, "en", TEXT), "");
 });
 
-test("period card: segments and legend rows carry share, kWh and detail", () => {
+test("overview card: rows carry the details, the previous period under the total", () => {
   const period = clipPeriod(october, new Date(2030, 9, 7));
-  const html = renderPeriodCard(PERIOD, TOTALS, period, "en", EXTRA);
-  assert.match(html, /<circle data-seg="0-0" /);
+  const html = renderOverviewCard(PERIOD, TOTALS, period, "en", EXTRA);
   assert.match(
     html,
-    /<button type="button" class="part" data-seg="0-0" data-pct="25\.0 %" data-kwh="25\.0 kWh" data-detail="September 2030: 50\.0 kWh \(-50 %\)\nBest day Oct 2: 9\.3 kWh">/
+    /<div class="line" title="September 2030: 50\.0 kWh \(-50 %\)\nBest day Oct 2: 9\.3 kWh"><span class="dot"/
   );
-  assert.match(html, /<span class="say" data-key="detail" data-default="Communities covered 25\.0 % of your import">/);
-  assert.match(html, /<text data-key="kwh" data-default="100\.0 kWh"/);
-  // Without details yet: empty detail, the sentence stays.
-  assert.match(renderPeriodCard(PERIOD, TOTALS, period, "en"), /data-detail=""/);
+  assert.match(html, /<div class="prev">September 2030: 50\.0 kWh \(-50 %\)<\/div>/);
+  // Without details yet: no tooltip, no previous line.
+  const first = renderOverviewCard(PERIOD, TOTALS, period, "en");
+  assert.doesNotMatch(first, /class="line" title=|class="prev"/);
 });
 
-// A minimal DOM for applySelection.
-const node = (attrs) => {
-  const classes = new Set();
-  return {
-    dataset: { ...attrs },
-    textContent: attrs.default || "",
-    classList: {
-      toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
-      contains: (c) => classes.has(c),
-    },
-  };
-};
-
-test("selection: highlights one segment and swaps the texts, null restores", () => {
-  const row = node({ seg: "0-1", pct: "75.0 %", kwh: "75.0 kWh", detail: "Sep: 1 kWh" });
-  const other = node({ seg: "0-0", pct: "25.0 %", kwh: "25.0 kWh", detail: "" });
-  const ring = node({ seg: "0-1" });
-  const keyed = [
-    node({ key: "pct", default: "Total" }),
-    node({ key: "kwh", default: "100.0 kWh" }),
-    node({ key: "detail", default: "Communities covered 25.0 %" }),
-  ];
-  const donut = {
-    ...node({}),
-    querySelector: (sel) => [row, other].find((r) => sel.includes(`"${r.dataset.seg}"`)) || null,
-    querySelectorAll: (sel) => (sel === "[data-seg]" ? [row, other, ring] : keyed),
-  };
-  const root = { querySelectorAll: () => [donut] };
-  applySelection(root, "0-1");
-  assert.equal(donut.classList.contains("focus"), true);
-  assert.deepEqual([row, other, ring].map((n) => n.classList.contains("sel")), [true, false, true]);
-  assert.deepEqual(keyed.map((n) => n.textContent), ["75.0 %", "75.0 kWh", "Sep: 1 kWh"]);
-  applySelection(root, "0-0");
-  // An empty detail keeps the sentence.
-  assert.equal(keyed[2].textContent, "Communities covered 25.0 %");
-  applySelection(root, null);
-  assert.equal(donut.classList.contains("focus"), false);
-  assert.deepEqual(keyed.map((n) => n.textContent), ["Total", "100.0 kWh", "Communities covered 25.0 %"]);
-});
-
-test("period card element: second render with previous period and best day", async () => {
+test("overview card element: second render with previous period and best day", async () => {
   const asked = [];
   const hass = {
     locale: { language: "en" },
@@ -476,7 +454,7 @@ test("period card element: second render with previous period and best day", asy
       return { change: sept ? EXTRA.previous.totals[msg.statistic_id] ?? 0 : TOTALS[msg.statistic_id] };
     },
   };
-  const Card = pickerCard(FakeElement, renderPeriodCard, periodCardIds, 4, true);
+  const Card = pickerCard(FakeElement, renderOverviewCard, overviewCardIds, 6, true);
   const card = new Card();
   card.setConfig(PERIOD);
   card.hass = hass;
@@ -484,7 +462,7 @@ test("period card element: second render with previous period and best day", asy
   await settle();
   await settle();
   assert.ok(asked.includes("recorder/statistics_during_period"));
-  assert.match(card.shadowRoot.innerHTML, /data-detail="September 2030: 50\.0 kWh/);
+  assert.match(card.shadowRoot.innerHTML, /class="line" title="September 2030: 50\.0 kWh/);
   card.disconnectedCallback();
 });
 
@@ -506,50 +484,48 @@ const MONEY_PERIOD = {
   ...PERIOD,
   settled: SETTLED,
   text: MONEY_TEXT,
-  donuts: [
+  flows: [
+    PERIOD.flows[0],
     {
-      title: "Import",
-      say: "Communities covered {pct} of your import",
-      money: [
-        { name: "Cost", statistic: "s:cost", settle: [{ slug: "a", direction: "consumption" }] },
-        { name: "Saved", statistic: "s:saved", settle: [{ slug: "a", direction: "consumption" }] },
-      ],
+      title: "Cost",
+      unit: "eur",
+      say: "Communities were {pct} of your energy cost",
       parts: [
-        {
-          name: "A",
-          statistic: "s:a_in",
-          color: "#2f7fd1",
-          share: true,
-          money: "s:a_cost",
-          settle: [{ slug: "a", direction: "consumption" }],
-        },
-        { name: "Supplier", statistic: "s:supplier", color: "#9aa3ad" },
+        { name: "A", statistic: "s:a_cost", color: "#2f7fd1", share: true, settle: [{ slug: "a", direction: "consumption" }] },
+        { name: "Supplier", statistic: "s:supplier_eur", color: "#9aa3ad" },
       ],
     },
     {
-      title: "Feed-in",
-      say: "Communities took {pct} of your feed-in",
-      money: [
-        {
-          name: "Income",
-          statistic: "s:income",
-          settle: [
-            { slug: "a", direction: "generation" },
-            { slug: "b", direction: "generation" },
-          ],
-        },
-      ],
+      title: "Income",
+      unit: "eur",
+      say: "Communities paid {pct} of your feed-in income",
       parts: [
-        {
-          name: "A",
-          statistic: "s:a_out",
-          color: "#2f7fd1",
-          share: true,
-          money: "s:a_income",
-          settle: [{ slug: "a", direction: "generation" }],
-        },
-        { name: "Surplus buyer", statistic: "s:surplus", color: "#e0a030", money: "s:surplus_eur" },
+        { name: "A", statistic: "s:a_income", color: "#2f7fd1", share: true, settle: [{ slug: "a", direction: "generation" }] },
+        { name: "B", statistic: "s:b_income", color: "#2aa876", share: true, settle: [{ slug: "b", direction: "generation" }] },
+        { name: "Surplus buyer", statistic: "s:surplus_eur", color: "#e0a030" },
       ],
+    },
+  ],
+  tiles: [
+    {
+      title: "Community balance",
+      unit: "eur",
+      statistic: "s:income",
+      minus: "s:cost",
+      signed: true,
+      say: "income minus cost",
+      settle: [
+        { slug: "a", direction: "generation" },
+        { slug: "a", direction: "consumption" },
+      ],
+    },
+    {
+      title: "Saved vs supplier",
+      unit: "eur",
+      statistic: "s:saved",
+      signed: true,
+      say: "energy only",
+      settle: [{ slug: "a", direction: "consumption" }],
     },
   ],
 };
@@ -561,6 +537,8 @@ const MONEY_TOTALS = {
   "s:a_cost": 2.5,
   "s:income": 4.1,
   "s:a_income": 1.2,
+  "s:b_income": 0.4,
+  "s:supplier_eur": 7.5,
   "s:surplus_eur": 2.9,
 };
 
@@ -581,40 +559,64 @@ test("settlement state: all, some or none of the community months", () => {
   assert.equal(settlementState(a, {}, oct), "provisional");
 });
 
-test("period card: € per segment and per donut, settled or provisional", () => {
+test("overview card: cost and income tiles, balance and savings, settled or provisional", () => {
   const period = clipPeriod(october, null);
-  const html = renderPeriodCard(MONEY_PERIOD, MONEY_TOTALS, period, "en");
-  // Import, October: A's consumption not settled → provisional, in italics.
-  assert.match(html, /<span class="money provisional">Cost €2\.50 · Saved €0\.56 · provisional<\/span>/);
-  assert.match(html, /<span class="value">25\.0 kWh<\/span><span class="eur provisional">€2\.50<\/span>/);
-  assert.match(html, /data-detail="€2\.50 provisional"/);
-  // Feed-in: A settled, B not → partly settled for the donut, A settled.
-  assert.match(html, /<span class="money provisional">Income €4\.10 · partly settled<\/span>/);
-  assert.match(html, /<span class="eur">€1\.20<\/span>/);
-  assert.match(html, /data-detail="€1\.20 settled"/);
-  // Surplus income: € without a marker.
-  assert.match(html, /<span class="eur">€2\.90<\/span>/);
-  assert.match(html, /data-detail="€2\.90"/);
-  // Supplier part has no €.
-  assert.match(html, /<span class="value">75\.0 kWh<\/span><\/button>/);
+  const html = renderOverviewCard(MONEY_PERIOD, MONEY_TOTALS, period, "en");
+  // Cost, October: A's consumption not settled → provisional, in italics.
+  assert.match(html, /<div class="big provisional">€2\.50<\/div><div class="sub">of €10\.00 in total<\/div>/);
+  assert.match(html, /title="Communities were 25\.0 % of your energy cost">25\.0 %/);
+  assert.match(html, /<div class="money provisional">provisional<\/div>/);
+  // Income: A settled, B not → partly settled; 1.60 of 4.50.
+  assert.match(html, /<div class="big provisional">€1\.60<\/div><div class="sub">of €4\.50 in total<\/div>/);
+  assert.match(html, /<div class="money provisional">partly settled<\/div>/);
+  // € rows have no kWh details.
+  assert.match(html, /<div class="line"><span class="dot" style="background:#e0a030"><\/span><span class="name">Surplus buyer<\/span><span class="v">€2\.90<\/span>/);
+  // Balance 4.10 − 2.50, signed; savings signed too.
+  assert.match(html, /<div class="big provisional">\+€1\.60<\/div><div class="sub">income minus cost<\/div>/);
+  assert.match(html, /<div class="big provisional">\+€0\.56<\/div>/);
+  // A negative balance in the error colour.
+  const neg = renderOverviewCard(MONEY_PERIOD, { ...MONEY_TOTALS, "s:cost": 6 }, period, "en");
+  assert.match(neg, /<div class="big neg provisional">-€1\.90<\/div>/);
+  // September: all of A settled.
+  const sept = renderOverviewCard(
+    MONEY_PERIOD,
+    MONEY_TOTALS,
+    clipPeriod({ start: new Date(2030, 8, 1), end: new Date(2030, 9, 1) }, null),
+    "en"
+  );
+  assert.match(sept, /<div class="money">settled<\/div>/);
   assert.match(html, /€: provisional until settled\./);
-  // No € totals yet: no money line, no € cells.
-  const kwhOnly = renderPeriodCard(MONEY_PERIOD, TOTALS, period, "en").split("</style>")[1];
-  assert.doesNotMatch(kwhOnly, /class="money|class="eur/);
-  assert.deepEqual(periodCardIds(MONEY_PERIOD), [
+  // No € totals yet: the money tiles and markers stay out.
+  const kwhOnly = renderOverviewCard(MONEY_PERIOD, TOTALS, period, "en").split("</style>")[1];
+  assert.doesNotMatch(kwhOnly, /class="money|€\d|>Cost<|>Income</);
+  assert.doesNotMatch(renderFlowCard(MONEY_PERIOD, TOTALS, period, "en"), />Cost<|>Income</);
+  assert.deepEqual(overviewCardIds(MONEY_PERIOD), [
     "s:a_in",
-    "s:a_cost",
     "s:supplier",
-    "s:cost",
-    "s:saved",
-    "s:a_out",
+    "s:a_cost",
+    "s:supplier_eur",
     "s:a_income",
-    "s:surplus",
+    "s:b_income",
     "s:surplus_eur",
     "s:income",
+    "s:cost",
+    "s:saved",
   ]);
   // German number format.
-  assert.match(renderPeriodCard(MONEY_PERIOD, MONEY_TOTALS, period, "de"), /Cost 2,50\s€/);
+  assert.match(renderOverviewCard(MONEY_PERIOD, MONEY_TOTALS, period, "de"), /2,50\s€/);
+});
+
+test("flow card: one long bar per split, communities' part and share, every part listed", () => {
+  const config = { ...MONEY_PERIOD, title: "Energy and money flows" };
+  const period = clipPeriod(october, new Date(2030, 9, 7));
+  const html = renderFlowCard(config, MONEY_TOTALS, period, "en");
+  assert.match(html, /<h2>Energy and money flows<\/h2><span class="meta">October 2030 · so far, until Oct 6<\/span>/);
+  assert.match(html, /<span class="value" title="Communities covered 25\.0 % of your import">25\.0 kWh · 25\.0 %<\/span>/);
+  assert.match(html, /<span class="value provisional" title="Communities were 25\.0 % of your energy cost">€2\.50 · 25\.0 %<\/span>/);
+  assert.match(html, /<span><span class="dot" style="background:#2aa876"><\/span>B €0\.40<\/span>/);
+  assert.match(html, /<span>of €4\.50 in total<\/span>/);
+  assert.match(renderFlowCard(config, {}, { ...period, empty: true }, "en"), /No community data/);
+  assert.deepEqual(flowCardIds(config), ["s:a_in", "s:supplier", "s:a_cost", "s:supplier_eur", "s:a_income", "s:b_income", "s:surplus_eur"]);
 });
 
 test("community card: € per row, savings, marker next to the period", () => {
@@ -652,12 +654,12 @@ test("community card: € per row, savings, marker next to the period", () => {
   assert.doesNotMatch(body, /class="eur|settled|provisional/);
 });
 
-test("layout: legend and community rows share columns, headings on top", () => {
+test("layout: tiles in a grid, community rows share columns", () => {
   const period = clipPeriod(october, null);
-  const html = renderPeriodCard(MONEY_PERIOD, MONEY_TOTALS, period, "en");
-  assert.match(html, /\.donut\{[^}]*align-items:flex-start/);
-  assert.match(html, /grid-template-columns:subgrid/);
-  assert.match(html, /<div class="legend"><button type="button" class="part"/);
+  const html = renderOverviewCard(MONEY_PERIOD, MONEY_TOTALS, period, "en");
+  assert.match(html, /\.tiles\{display:grid;grid-template-columns:repeat\(auto-fit,minmax\(150px,1fr\)\)/);
+  assert.match(html, /<div class="tiles"><div class="tile">/);
+  assert.match(html, /<div class="tiles"><div class="tile small">/);
   const card = renderCommunityCard(COMMUNITY, TOTALS, period, "en");
   // A row without € or share keeps empty cells, so the kWh stay in one column.
   assert.match(card, /<div class="rows"><div class="bar">/);

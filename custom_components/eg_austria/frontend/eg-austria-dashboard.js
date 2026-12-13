@@ -6,15 +6,21 @@
 // sources and sensors exist, and builds core cards only from that: cards for
 // sources that aren't set are left out. Read-only; nothing is written.
 //
-// Layout (#61): the delay banner, the import status in one row (#63), then a date picker that opens on this
-// month. Two small cards of our own follow the picker: the period card
-// (import, feed-in and PV donuts) and one card per community. The by-day
+// Layout (#61, #121): the delay banner, the import status in one row (#63),
+// then a date picker that opens on this month. Cards of our own follow the
+// picker: the overview card (tiles for import, feed-in, cost and income with
+// a bar per community, then consumption, PV, community balance and savings),
+// the flow card (the same splits as long bars) and one card per community. The by-day
 // split and the meter check follow it too; the 12-month charts don't. Charts
 // sit in pairs on a wide screen. With money statistics (#75) both cards show
 // € next to the kWh, marked settled or provisional.
 
 const STRATEGY_TYPE = "eg-austria";
-const PERIOD_TAG = "eg-austria-period-card";
+const OVERVIEW_TAG = "eg-austria-overview-card";
+const FLOW_TAG = "eg-austria-flow-card";
+// Replaced by the overview card in #121; kept so that a dashboard taken
+// over with "Take control" shows a hint instead of an error.
+const OLD_PERIOD_TAG = "eg-austria-period-card";
 const COMMUNITY_TAG = "eg-austria-community-card";
 const STATUS_TAG = "eg-austria-status-card";
 const DOCS_URL =
@@ -58,14 +64,31 @@ const TEXT = {
     pvTitle: "PV",
     importSay: "Communities covered {pct} of your import",
     feedInSay: "Communities took {pct} of your feed-in",
-    pvSay: "You used {pct} of your PV yourself",
-    selfConsumed: "Self-consumed",
     total: "Total",
     until: "so far, until {date}",
     noData: "No community data for this period yet.",
     best: "Best day {date}: {kwh}",
     infoTotals:
-      "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Hover or tap a segment for the previous period and the best day.",
+      "Totals for the picked period, counted up to Data complete until, so all numbers cover the same days. Each tile shows the communities' part, its share of the total and the previous period; hover a row for the previous period and the best day.",
+    infoCost: "Cost: what you paid each community; the rest is your supplier's energy cost (energy only, from your supplier price).",
+    infoIncome: "Income: what each community paid you; the rest is your surplus income (from your surplus price).",
+    infoFlows: "The same splits as the tiles, as bars: the communities' part and its share on the right, every part under the bar.",
+    costTitle: "Cost",
+    incomeTitle: "Income",
+    costSay: "Communities were {pct} of your energy cost",
+    incomeSay: "Communities paid {pct} of your feed-in income",
+    ofTotal: "of {value} in total",
+    totalConsumption: "Total consumption",
+    fromCommunities: "{pct} from communities",
+    usedYourself: "{pct} used yourself",
+    balance: "Community balance",
+    balanceSay: "income minus cost",
+    infoBalance: "Community balance: what the communities paid you minus what you paid them. Negative when you draw more than you feed in.",
+    savedVsSupplier: "Saved vs supplier",
+    savingsSay: "energy only, no grid fees",
+    flowTitle: "Energy and money flows",
+    replaced:
+      "This card was replaced by the overview and flow cards. Remove it, or add the dashboard again to get the new cards.",
     infoImport: "Import: what each community supplied; the rest came from your supplier.",
     infoFeedIn: "Feed-in: what each community took; the rest went to the surplus buyer.",
     infoPv: "PV: production minus metered feed-in is what you used yourself.",
@@ -124,14 +147,31 @@ const TEXT = {
     pvTitle: "PV",
     importSay: "Gemeinschaften deckten {pct} deines Bezugs",
     feedInSay: "Gemeinschaften nahmen {pct} deiner Einspeisung",
-    pvSay: "Du hast {pct} deiner PV selbst verbraucht",
-    selfConsumed: "Selbst verbraucht",
     total: "Gesamt",
     until: "bisher, bis {date}",
     noData: "Für diesen Zeitraum gibt es noch keine Gemeinschaftsdaten.",
     best: "Bester Tag {date}: {kwh}",
     infoTotals:
-      "Summen für den gewählten Zeitraum, gezählt bis Daten vollständig bis, damit alle Zahlen dieselben Tage abdecken. Fahre über ein Segment oder tippe darauf für den Vorzeitraum und den besten Tag.",
+      "Summen für den gewählten Zeitraum, gezählt bis Daten vollständig bis, damit alle Zahlen dieselben Tage abdecken. Jede Kachel zeigt den Anteil der Gemeinschaften, seinen Prozentsatz und den Vorzeitraum; fahre über eine Zeile für den Vorzeitraum und den besten Tag.",
+    infoCost: "Kosten: was du jeder Gemeinschaft bezahlt hast; der Rest sind die Energiekosten beim Lieferanten (nur Energie, aus deinem Lieferantenpreis).",
+    infoIncome: "Ertrag: was dir jede Gemeinschaft bezahlt hat; der Rest ist dein Überschuss-Ertrag (aus deinem Überschusspreis).",
+    infoFlows: "Dieselben Aufteilungen wie die Kacheln, als Balken: rechts der Anteil der Gemeinschaften und sein Prozentsatz, unter dem Balken jeder Teil.",
+    costTitle: "Kosten",
+    incomeTitle: "Ertrag",
+    costSay: "Gemeinschaften waren {pct} deiner Energiekosten",
+    incomeSay: "Gemeinschaften zahlten {pct} deines Einspeise-Ertrags",
+    ofTotal: "von {value} gesamt",
+    totalConsumption: "Gesamtverbrauch",
+    fromCommunities: "{pct} aus Gemeinschaften",
+    usedYourself: "{pct} selbst verbraucht",
+    balance: "Gemeinschafts-Saldo",
+    balanceSay: "Ertrag minus Kosten",
+    infoBalance: "Gemeinschafts-Saldo: was dir die Gemeinschaften bezahlt haben minus was du ihnen bezahlt hast. Negativ, wenn du mehr beziehst als einspeist.",
+    savedVsSupplier: "Gespart ggü. Lieferant",
+    savingsSay: "nur Energie, ohne Netzentgelte",
+    flowTitle: "Energie- und Geldflüsse",
+    replaced:
+      "Diese Karte wurde durch die Übersichts- und Flusskarte ersetzt. Entferne sie oder füge das Dashboard neu hinzu, um die neuen Karten zu bekommen.",
     infoImport: "Bezug: was jede Gemeinschaft geliefert hat; der Rest kam vom Lieferanten.",
     infoFeedIn:
       "Einspeisung: was jede Gemeinschaft abgenommen hat; der Rest ging an den Überschussabnehmer.",
@@ -284,25 +324,6 @@ const cardText = (t, info) => ({ total: t.total, until: t.until, noData: t.noDat
 const settlesOf = (entry, direction) =>
   entry.communities.map((c) => ({ slug: c.slug, direction }));
 
-const communityParts = (entry, quantity, moneyQuantity, direction) =>
-  entry.communities
-    .map((c, i) => {
-      const stats = entry.community_statistics[c.slug] || {};
-      const part = {
-        name: c.name,
-        statistic: stats[quantity],
-        color: communityColor(i),
-        share: true,
-      };
-      if (stats[moneyQuantity]) {
-        part.money = stats[moneyQuantity];
-        part.settle = [{ slug: c.slug, direction }];
-      }
-      return part;
-    })
-    .filter((p) => p.statistic);
-
-const moneyLines = (lines) => lines.filter((l) => l.statistic);
 const hasMoney = (entry) =>
   Object.keys(entry.statistics).some((k) => k.endsWith("_eur")) ||
   Object.values(entry.community_statistics).some((stats) =>
@@ -314,104 +335,159 @@ const moneyText = (t) => ({
   partlySettled: t.partlySettled,
 });
 
-// Each donut: the parts that make up a total; `share` parts give the % in
-// the sentence. PV self-consumed is PV production minus metered feed-in.
-const donuts = (entry, t) => {
+// The four splits of the overview and flow cards (#121): import, feed-in,
+// cost and income. Each has one part per community and the rest (supplier,
+// surplus buyer); the community parts give the share. Cost and income need
+// € statistics; without them only import and feed-in are shown.
+const communitySplit = (entry, quantity, direction) =>
+  entry.communities
+    .map((c, i) => {
+      const stats = entry.community_statistics[c.slug] || {};
+      return (
+        stats[quantity] && {
+          name: c.name,
+          statistic: stats[quantity],
+          color: communityColor(i),
+          share: true,
+          settle: [{ slug: c.slug, direction }],
+        }
+      );
+    })
+    .filter(Boolean);
+
+const rest = (statistic, name, color) => statistic && { name, statistic, color };
+
+export const flows = (entry, t) => {
   const s = entry.statistics;
-  const list = [
+  return [
     {
       title: t.importTitle,
+      unit: "kwh",
       say: t.importSay,
       info: t.infoImport,
-      money: moneyLines([
-        {
-          name: t.cost,
-          statistic: s.consumption_eur,
-          settle: settlesOf(entry, "consumption"),
-        },
-        {
-          name: t.saved,
-          statistic: s.import_savings_eur,
-          settle: settlesOf(entry, "consumption"),
-        },
-      ]),
       parts: [
-        ...communityParts(entry, "consumption_from_community", "consumption_eur", "consumption"),
-        s.consumption_from_supplier && {
-          name: t.supplier,
-          statistic: s.consumption_from_supplier,
-          color: COLORS.supplier,
-          ...(s.supplier_eur ? { money: s.supplier_eur } : {}),
-        },
+        ...communitySplit(entry, "consumption_from_community", "consumption"),
+        rest(s.consumption_from_supplier, t.supplier, COLORS.supplier),
       ],
     },
     {
       title: t.feedInTitle,
+      unit: "kwh",
       say: t.feedInSay,
       info: t.infoFeedIn,
-      // With a surplus price: community income + surplus income.
-      money: moneyLines([
-        {
-          name: t.income,
-          statistic: s.feed_in_total_eur || s.feed_in_eur,
-          settle: settlesOf(entry, "generation"),
-        },
-      ]),
       parts: [
-        ...communityParts(entry, "generation_to_community", "feed_in_eur", "generation"),
-        s.generation_to_surplus && {
-          name: t.surplusBuyer,
-          statistic: s.generation_to_surplus,
-          color: COLORS.surplus,
-          ...(s.surplus_eur ? { money: s.surplus_eur } : {}),
-        },
+        ...communitySplit(entry, "generation_to_community", "generation"),
+        rest(s.generation_to_surplus, t.surplusBuyer, COLORS.surplus),
       ],
     },
-  ];
-  if (entry.sources.pv && s.generation) {
-    list.push({
-      title: t.pvTitle,
-      say: t.pvSay,
-      info: t.infoPv,
+    {
+      title: t.costTitle,
+      unit: "eur",
+      say: t.costSay,
+      info: t.infoCost,
       parts: [
-        {
-          name: t.selfConsumed,
-          statistic: entry.sources.pv,
-          subtract: s.generation,
-          color: COLORS.pv,
-          share: true,
-        },
-        { name: t.fedIn, statistic: s.generation, color: COLORS.meterTotal },
+        ...communitySplit(entry, "consumption_eur", "consumption"),
+        rest(s.supplier_eur, t.supplier, COLORS.supplier),
       ],
+    },
+    {
+      title: t.incomeTitle,
+      unit: "eur",
+      say: t.incomeSay,
+      info: t.infoIncome,
+      parts: [
+        ...communitySplit(entry, "feed_in_eur", "generation"),
+        rest(s.surplus_eur, t.surplusBuyer, COLORS.surplus),
+      ],
+    },
+  ]
+    .map((f) => ({ ...f, parts: f.parts.filter(Boolean) }))
+    .filter((f) => f.parts.some((p) => p.share));
+};
+
+// The small tiles under the four: total consumption, PV, the community
+// balance (income minus cost from communities) and the savings.
+export const statTiles = (entry, t) => {
+  const s = entry.statistics;
+  const tiles = [];
+  if (s.consumption) {
+    tiles.push({
+      title: t.totalConsumption,
+      unit: "kwh",
+      statistic: s.consumption,
+      part: s.consumption_from_community,
+      say: t.fromCommunities,
     });
   }
-  return list
-    .map(({ money, ...d }) => ({
-      ...d,
-      ...(money && money.length ? { money } : {}),
-      parts: d.parts.filter(Boolean),
-    }))
-    .filter((d) => d.parts.length > 1 && d.parts.some((p) => p.share));
-};
-
-const periodCard = (entry, t, collection) => {
-  const list = donuts(entry, t);
-  if (!list.length) return null;
-  const card = {
-    type: `custom:${PERIOD_TAG}`,
-    collection_key: collection,
-    complete_until: entry.entities.data_complete_until || null,
-    donuts: list,
-    text: { ...cardText(t, t.infoTotals), best: t.best },
-    grid_options: FULL,
-  };
-  if (hasMoney(entry)) {
-    card.settled = entry.settled || {};
-    card.text = { ...card.text, ...moneyText(t), moneyInfo: t.infoMoney };
+  if (entry.sources.pv && s.generation) {
+    tiles.push({
+      title: t.pv,
+      unit: "kwh",
+      statistic: entry.sources.pv,
+      part: entry.sources.pv,
+      partMinus: s.generation,
+      say: t.usedYourself,
+      info: t.infoPv,
+    });
   }
-  return card;
+  if (s.feed_in_eur && s.consumption_eur) {
+    tiles.push({
+      title: t.balance,
+      unit: "eur",
+      statistic: s.feed_in_eur,
+      minus: s.consumption_eur,
+      signed: true,
+      say: t.balanceSay,
+      info: t.infoBalance,
+      settle: [...settlesOf(entry, "generation"), ...settlesOf(entry, "consumption")],
+    });
+  }
+  if (s.import_savings_eur) {
+    tiles.push({
+      title: t.savedVsSupplier,
+      unit: "eur",
+      statistic: s.import_savings_eur,
+      signed: true,
+      say: t.savingsSay,
+      settle: settlesOf(entry, "consumption"),
+    });
+  }
+  return tiles;
 };
 
+const pickerCardBase = (entry, t, collection, tag, info, size) => ({
+  type: `custom:${tag}`,
+  collection_key: collection,
+  complete_until: entry.entities.data_complete_until || null,
+  grid_options: size,
+  ...(hasMoney(entry) ? { settled: entry.settled || {} } : {}),
+  text: {
+    ...cardText(t, info),
+    best: t.best,
+    ofTotal: t.ofTotal,
+    ...(hasMoney(entry) ? { ...moneyText(t), moneyInfo: t.infoMoney } : {}),
+  },
+});
+
+const overviewCard = (entry, t, collection) => {
+  const list = flows(entry, t);
+  if (!list.length) return null;
+  return {
+    ...pickerCardBase(entry, t, collection, OVERVIEW_TAG, t.infoTotals, FULL),
+    flows: list,
+    tiles: statTiles(entry, t),
+  };
+};
+
+const flowCard = (entry, t, collection) => {
+  const list = flows(entry, t);
+  if (!list.length) return null;
+  return {
+    ...pickerCardBase(entry, t, collection, FLOW_TAG, t.infoFlows, FULL),
+    title: t.flowTitle,
+    flows: list,
+  };
+};
 // One small card per community (a meter can be in up to five): kWh fed in
 // and drawn for the picked period, as a share of all feed-in and import.
 const communityCards = (entry, t, collection) =>
@@ -469,7 +545,8 @@ const pickerSection = (entry, t, collection) =>
       delayBanner(entry, t),
       statusCard(entry, t),
       { type: "energy-date-selection", collection_key: collection, grid_options: FULL },
-      periodCard(entry, t, collection),
+      overviewCard(entry, t, collection),
+      flowCard(entry, t, collection),
       ...pairs(communityCards(entry, t, collection)),
     ].filter(Boolean)
   );
@@ -797,7 +874,7 @@ const bestDay = (part, daily, until) => {
 const change = (lang, now, before) =>
   `${new Intl.NumberFormat(lang, { maximumFractionDigits: 0, signDisplay: "exceptZero" }).format((100 * (now - before)) / before)} %`;
 
-// The line under the donut title while a segment is selected.
+// The tooltip of a row: the previous period and the best day.
 export const segmentDetail = (part, value, extra, lang, text) => {
   const bits = [];
   if (extra.previous) {
@@ -820,75 +897,46 @@ export const segmentDetail = (part, value, extra, lang, text) => {
   return bits.join(" · ");
 };
 
-// Highlights one segment (`d-p`: donut and part index) and shows its share,
-// kWh and detail in place of the defaults; null restores them. Only classes
-// and text change, so focus and hover stay where they are.
-export const applySelection = (root, seg) => {
-  for (const donut of root.querySelectorAll(".donut")) {
-    const row = seg ? donut.querySelector(`.part[data-seg="${seg}"]`) : null;
-    donut.classList.toggle("focus", Boolean(row));
-    for (const el of donut.querySelectorAll("[data-seg]")) {
-      el.classList.toggle("sel", Boolean(row) && el.dataset.seg === seg);
-    }
-    for (const el of donut.querySelectorAll("[data-key]")) {
-      const value = row ? row.dataset[el.dataset.key] : "";
-      el.textContent = value || el.dataset.default;
-    }
-  }
-};
-
 const STYLE = `<style>
 ha-card{position:relative;padding:16px;display:flex;flex-direction:column;gap:14px;height:100%;box-sizing:border-box}
 #info{position:absolute;top:4px;inset-inline-end:4px;color:var(--secondary-text-color)}
 ha-tooltip::part(base__popup){margin-top:4px}
-.head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap}
+.head{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;padding-inline-end:24px}
 h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
-.meta,.say,.empty,.of{color:var(--secondary-text-color);font-size:.875em}
-.say{white-space:pre-line;min-height:2.5em}
-.donuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px 24px}
-.donut{display:flex;gap:14px;align-items:flex-start;min-width:0}
-svg{flex:none;width:120px;height:120px}
-.text{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-h3{margin:0;font-size:1em;font-weight:500}
-.row,.part{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
-.part{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;border-radius:4px;font-variant-numeric:tabular-nums}
-.part:focus-visible{outline:2px solid var(--primary-color)}
-circle[data-seg]{cursor:pointer;transition:opacity .15s}
-.part{transition:opacity .15s}
-.focus [data-seg]:not(.sel){opacity:.35}
-@media (prefers-reduced-motion:reduce){circle[data-seg],.part{transition:none}}
+.meta,.empty,.of,.sub,.lines,.prev,.flow .say{color:var(--secondary-text-color);font-size:.875em}
+.row{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 .dot{width:10px;height:10px;border-radius:3px;flex:none}
 .value{margin-left:auto;padding-left:8px;font-weight:500;white-space:nowrap;text-align:right}
 .name{min-width:0;overflow-wrap:anywhere}
-.legend{display:grid;grid-template-columns:auto 1fr auto auto;row-gap:4px}
-.legend .part{grid-column:1/-1;display:grid;grid-template-columns:subgrid;column-gap:8px}
 .rows{display:grid;grid-template-columns:1fr auto auto auto;row-gap:14px}
 .bar{grid-column:1/-1;display:grid;grid-template-columns:subgrid;row-gap:4px}
 .bar .row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:baseline}
 .bar .track,.bar .money{grid-column:1/-1}
 .of{padding-left:8px;text-align:right;white-space:nowrap}
-.track{height:8px;border-radius:4px;background:var(--divider-color);overflow:hidden}
-.track i{display:block;height:100%;border-radius:4px}
+.track{display:flex;height:8px;border-radius:4px;background:var(--divider-color);overflow:hidden}
+.track i{display:block;height:100%}
+.bar .track i{border-radius:4px}
 .eur{padding-left:8px;color:var(--secondary-text-color);white-space:nowrap;text-align:right}
 .money{color:var(--secondary-text-color);font-size:.875em}
 .provisional{font-style:italic}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border-radius:12px;border:1px solid var(--divider-color);background:var(--secondary-background-color,transparent);font-variant-numeric:tabular-nums}
+.tile .th{display:flex;align-items:baseline;gap:8px;font-weight:500}
+.tile .th .pct{margin-left:auto;color:var(--secondary-text-color);font-size:.875em;white-space:nowrap}
+.big{font-size:1.5em;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color)}
+.small .big{font-size:1.25em}
+.lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
+.lines .line{display:contents}
+.lines .v{text-align:right;white-space:nowrap}
+.flow{display:flex;flex-direction:column;gap:6px;font-variant-numeric:tabular-nums}
+.flow .fh{display:flex;align-items:baseline;gap:8px;font-weight:500}
+.flow .fh .value{font-weight:500}
+.flow .track{height:12px;border-radius:6px}
+.flow .say{display:flex;flex-wrap:wrap;gap:2px 12px}
+.flow .say span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.flows{display:flex;flex-direction:column;gap:18px}
+.neg{color:var(--error-color,#db4437)}
 </style>`;
-
-const donutSvg = (parts, total, lang, label, d) => {
-  const r = 48;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
-  const rings = parts
-    .map((p) => {
-      const len = total > 0 ? (c * p.value) / total : 0;
-      const ring = `<circle data-seg="${d}-${p.index}" cx="60" cy="60" r="${r}" fill="none" stroke="${p.color}" stroke-width="16" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 60 60)"></circle>`;
-      offset += len;
-      return ring;
-    })
-    .join("");
-  return `<svg viewBox="0 0 120 120" role="img" aria-label="${escapeHtml(label)} ${kwh(lang, total)}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--divider-color)" stroke-width="16"></circle>${rings}<text data-key="pct" data-default="${escapeHtml(label)}" x="60" y="56" text-anchor="middle" font-size="11" fill="var(--secondary-text-color)">${escapeHtml(label)}</text><text data-key="kwh" data-default="${kwh(lang, total)}" x="60" y="73" text-anchor="middle" font-size="13" font-weight="500" fill="var(--primary-text-color)">${kwh(lang, total)}</text></svg>`;
-};
-
 const untilText = (config, period, lang) =>
   period.clipped
     ? config.text.until.replace(
@@ -933,70 +981,154 @@ export const infoIcon = (lines) => {
   return `<ha-svg-icon id="info" path="${INFO_PATH}" title="${escapeHtml(text.join("\n\n"))}"></ha-svg-icon>`;
 };
 
-// The € line under a donut's sentence: "Cost 5,23 € · Saved 2,87 €" and the
-// marker of its community months; nothing without € values.
-const moneyLine = (donut, totals, config, period, lang) => {
-  const bits = [];
-  let state = null;
-  for (const line of donut.money || []) {
-    const value = moneyValue(line.statistic, totals);
-    if (value === null) continue;
-    bits.push(`${line.name} ${eur(lang, value)}`);
-    state = state || settlementState(line.settle, config.settled, period);
-  }
-  if (!bits.length) return "";
-  const marker = stateText(config.text, state);
-  if (marker) bits.push(marker);
-  const cls = state && state !== "settled" ? "money provisional" : "money";
-  return `<span class="${cls}">${escapeHtml(bits.join(" · "))}</span>`;
+// The value of a tile or flow: the change of `statistic`, minus `minus`;
+// null when the statistic has no value.
+const diffValue = (statistic, minus, totals) => {
+  const value = statistic ? totals[statistic] : null;
+  if (typeof value !== "number") return null;
+  const less = minus ? totals[minus] : 0;
+  return value - (typeof less === "number" ? less : 0);
 };
 
-// `extra` (after a second fetch): { previous: { totals, label }, daily,
-// until } for the segment details.
-export const renderPeriodCard = (config, totals, period, lang, extra = {}) => {
+const unitValue = (unit, lang, value, signed = false) => {
+  if (unit !== "eur") return kwh(lang, value);
+  if (!signed) return eur(lang, value);
+  return new Intl.NumberFormat(lang, {
+    style: "currency",
+    currency: "EUR",
+    signDisplay: "exceptZero",
+  }).format(value);
+};
+
+// One flow with its values: parts with a value (negatives count as 0 in the
+// bar), the community sum and the total.
+export const flowValues = (flow, totals) => {
+  const parts = flow.parts
+    .map((p, index) => ({ ...p, index, value: moneyValue(p.statistic, totals) }))
+    .filter((p) => p.value !== null);
+  const total = parts.reduce((sum, p) => sum + p.value, 0);
+  const share = parts.filter((p) => p.share).reduce((sum, p) => sum + p.value, 0);
+  return { parts, total, share };
+};
+
+const flowState = (flow, config, period) =>
+  flow.unit === "eur"
+    ? settlementState(
+        flow.parts.flatMap((p) => p.settle || []),
+        config.settled,
+        period
+      )
+    : null;
+
+const stackBar = (parts, total, lang, unit) =>
+  `<div class="track">${parts
+    .map((p) => {
+      const width = total > 0 ? (100 * Math.max(p.value, 0)) / total : 0;
+      return `<i style="width:${width.toFixed(1)}%;background:${p.color}" title="${escapeHtml(`${p.name}: ${unitValue(unit, lang, p.value)}`)}"></i>`;
+    })
+    .join("")}</div>`;
+
+const markerText = (config, state) => {
+  const marker = stateText(config.text, state);
+  return marker
+    ? `<div class="money${state !== "settled" ? " provisional" : ""}">${escapeHtml(marker)}</div>`
+    : "";
+};
+
+// "May 2030: 65.6 kWh (+14 %)" for the community sum of a flow.
+const previousLine = (flow, extra, lang) => {
+  if (!extra.previous) return "";
+  const { share } = flowValues(flow, extra.previous.totals);
+  const before = flow.parts.some((p) => p.share && moneyValue(p.statistic, extra.previous.totals) !== null)
+    ? share
+    : null;
+  if (before === null) return "";
+  const now = flowValues(flow, extra.now).share;
+  const delta = before > 0 ? ` (${change(lang, now, before)})` : "";
+  return `<div class="prev">${escapeHtml(`${extra.previous.label}: ${unitValue(flow.unit, lang, before)}${delta}`)}</div>`;
+};
+
+const flowTile = (flow, totals, config, period, lang, extra) => {
+  const { parts, total, share } = flowValues(flow, totals);
+  if (!parts.some((p) => p.share)) return "";
+  const details = { ...extra, until: period.until };
+  const lines = parts
+    .map((p) => {
+      const detail = flow.unit === "kwh" ? segmentDetail(p, p.value, details, lang, config.text) : "";
+      const title = detail ? ` title="${escapeHtml(detail)}"` : "";
+      return `<div class="line"${title}><span class="dot" style="background:${p.color}"></span><span class="name">${escapeHtml(p.name)}</span><span class="v">${unitValue(flow.unit, lang, p.value)}</span></div>`;
+    })
+    .join("");
+  const say = flow.say.replace("{pct}", percent(lang, share, total));
+  const state = flowState(flow, config, period);
+  return `<div class="tile"><div class="th"><span class="name">${escapeHtml(flow.title)}</span><span class="pct" title="${escapeHtml(say)}">${percent(lang, share, total)}</span></div><div class="big${state && state !== "settled" ? " provisional" : ""}">${unitValue(flow.unit, lang, share)}</div><div class="sub">${escapeHtml(config.text.ofTotal.replace("{value}", unitValue(flow.unit, lang, total)))}</div>${stackBar(parts, total, lang, flow.unit)}<div class="lines">${lines}</div>${previousLine(flow, { ...extra, now: totals }, lang)}${markerText(config, state)}</div>`;
+};
+
+const statTile = (tile, totals, config, period, lang) => {
+  const value = diffValue(tile.statistic, tile.minus, totals);
+  if (value === null) return "";
+  let say = tile.say;
+  if (tile.part) {
+    const part = diffValue(tile.part, tile.partMinus, totals);
+    say = part === null ? "" : say.replace("{pct}", percent(lang, Math.max(part, 0), value));
+  }
+  const state = settlementState(tile.settle, config.settled, period);
+  const neg = tile.signed && value < 0 ? " neg" : "";
+  return `<div class="tile small"><div class="th"><span class="name">${escapeHtml(tile.title)}</span></div><div class="big${neg}${state && state !== "settled" ? " provisional" : ""}">${unitValue(tile.unit, lang, value, tile.signed)}</div><div class="sub">${escapeHtml(say)}</div>${markerText(config, state)}</div>`;
+};
+
+// Overview card (#121): four tiles (import, feed-in, cost, income) with the
+// community sum, its share, a bar per community and the rest, then small
+// tiles. `extra` (after a second fetch): { previous: { totals, label },
+// daily } for the previous-period line and the best day per row.
+export const renderOverviewCard = (config, totals, period, lang, extra = {}) => {
   let body;
   if (period.empty) {
     body = `<div class="empty">${escapeHtml(config.text.noData)}</div>`;
   } else {
-    const details = { ...extra, until: period.until };
-    body = `<div class="donuts">${config.donuts
-      .map((d, di) => {
-        const parts = d.parts
-          .map((p, index) => ({ ...p, index, value: partValue(p, totals) }))
-          .filter((p) => p.value !== null);
-        const total = parts.reduce((sum, p) => sum + p.value, 0);
-        const share = parts.filter((p) => p.share).reduce((sum, p) => sum + p.value, 0);
-        const rows = parts
-          .map((p) => {
-            const money = moneyValue(p.money, totals);
-            const state = settlementState(p.settle, config.settled, period);
-            const marker = stateText(config.text, state);
-            const eurText = money === null ? "" : eur(lang, money);
-            const detail = [
-              eurText && [eurText, marker].filter(Boolean).join(" "),
-              segmentDetail(p, p.value, details, lang, config.text),
-            ]
-              .filter(Boolean)
-              .join(" · ");
-            const eurCell = eurText
-              ? `<span class="eur${state && state !== "settled" ? " provisional" : ""}">${eurText}</span>`
-              : "";
-            return `<button type="button" class="part" data-seg="${di}-${p.index}" data-pct="${percent(lang, p.value, total)}" data-kwh="${kwh(lang, p.value)}" data-detail="${escapeHtml(detail)}"><span class="dot" style="background:${p.color}"></span><span class="name">${escapeHtml(p.name)}</span><span class="value">${kwh(lang, p.value)}</span>${eurCell}</button>`;
-          })
-          .join("");
-        const say = escapeHtml(d.say.replace("{pct}", percent(lang, share, total)));
-        return `<div class="donut">${donutSvg(parts, total, lang, config.text.total, di)}<div class="text"><h3>${escapeHtml(d.title)}</h3><span class="say" data-key="detail" data-default="${say}">${say}</span>${moneyLine(d, totals, config, period, lang)}<div class="legend">${rows}</div></div></div>`;
-      })
-      .join("")}</div>`;
+    const big = config.flows.map((f) => flowTile(f, totals, config, period, lang, extra)).join("");
+    const small = (config.tiles || []).map((tile) => statTile(tile, totals, config, period, lang)).join("");
+    body = `<div class="tiles">${big}</div>${small ? `<div class="tiles">${small}</div>` : ""}`;
   }
   const info = infoIcon([
     config.text.info,
-    ...config.donuts.map((d) => d.info),
+    ...config.flows.map((f) => f.info),
+    ...(config.tiles || []).map((tile) => tile.info),
     config.text.moneyInfo,
   ]);
   return `${STYLE}<ha-card>${info}${untilLine(config, period, lang)}${body}</ha-card>`;
 };
 
+// Flow card (#121): the same four splits as long bars, the community sum and
+// its share on the right, the values per part under the bar.
+export const renderFlowCard = (config, totals, period, lang) => {
+  let body;
+  if (period.empty) {
+    body = `<div class="empty">${escapeHtml(config.text.noData)}</div>`;
+  } else {
+    body = `<div class="flows">${config.flows
+      .map((f) => {
+        const { parts, total, share } = flowValues(f, totals);
+        if (!parts.some((p) => p.share)) return "";
+        const state = flowState(f, config, period);
+        const legend = parts
+          .map(
+            (p) =>
+              `<span><span class="dot" style="background:${p.color}"></span>${escapeHtml(`${p.name} ${unitValue(f.unit, lang, p.value)}`)}</span>`
+          )
+          .join("");
+        const say = f.say.replace("{pct}", percent(lang, share, total));
+        const cls = state && state !== "settled" ? " provisional" : "";
+        return `<div class="flow"><div class="fh"><span class="name">${escapeHtml(f.title)}</span><span class="value${cls}" title="${escapeHtml(say)}">${unitValue(f.unit, lang, share)} · ${percent(lang, share, total)}</span></div>${stackBar(parts, total, lang, f.unit)}<div class="say">${legend}<span>${escapeHtml(config.text.ofTotal.replace("{value}", unitValue(f.unit, lang, total)))}</span></div></div>`;
+      })
+      .join("")}</div>`;
+  }
+  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(
+    [periodTitle(period.start, period.end, lang), untilText(config, period, lang)].filter(Boolean).join(" · ")
+  )}</span></div>`;
+  const info = infoIcon([config.text.info, config.text.moneyInfo]);
+  return `${STYLE}<ha-card>${info}${head}${body}</ha-card>`;
+};
 export const renderCommunityCard = (config, totals, period, lang) => {
   let body;
   if (period.empty) {
@@ -1037,11 +1169,11 @@ const cardMarker = (config, period) => {
   return stateText(config.text, settlementState(settle, config.settled, period));
 };
 
-export const periodCardIds = (config) =>
-  config.donuts.flatMap((d) => [
-    ...d.parts.flatMap((p) => [p.statistic, p.subtract, p.money].filter(Boolean)),
-    ...(d.money || []).map((l) => l.statistic),
-  ]);
+export const overviewCardIds = (config) => [
+  ...config.flows.flatMap((f) => f.parts.map((p) => p.statistic)),
+  ...(config.tiles || []).flatMap((t) => [t.statistic, t.minus, t.part, t.partMinus].filter(Boolean)),
+];
+export const flowCardIds = (config) => config.flows.flatMap((f) => f.parts.map((p) => p.statistic));
 export const communityCardIds = (config) =>
   config.rows.flatMap((r) => [r.statistic, r.total, r.money, r.saved].filter(Boolean));
 
@@ -1131,48 +1263,22 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
     }
 
     _show(html) {
-      if (!this.shadowRoot) {
-        this.attachShadow({ mode: "open" });
-        if (details && this.shadowRoot.addEventListener) this._listen(this.shadowRoot);
-      }
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       this.shadowRoot.innerHTML = html;
-      if (details && this._sel) applySelection(this.shadowRoot, this._sel);
+    }
+  };
+// The old period card (#121): a hint in its place.
+export const replacedCard = (Base) =>
+  class extends Base {
+    setConfig() {}
+
+    set hass(hass) {
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px">${escapeHtml(text(hass).replaced)}</div></ha-card>`;
     }
 
-    // Hover or focus shows a segment; a click or tap keeps it until the same
-    // segment or anything else in the card is clicked.
-    _listen(root) {
-      const seg = (el) => {
-        const hit = el && el.closest ? el.closest("[data-seg]") : null;
-        return hit ? hit.dataset.seg : null;
-      };
-      const hover = (s) => {
-        if (!this._pinned) this._select(s);
-      };
-      root.addEventListener("pointerover", (ev) => hover(seg(ev.target)));
-      root.addEventListener("pointerout", (ev) => {
-        if (!seg(ev.relatedTarget)) hover(null);
-      });
-      root.addEventListener("focusin", (ev) => hover(seg(ev.target)));
-      root.addEventListener("focusout", (ev) => {
-        if (!seg(ev.relatedTarget)) hover(null);
-      });
-      root.addEventListener("click", (ev) => {
-        const s = seg(ev.target);
-        if (s && this._pinned !== s) {
-          this._pinned = s;
-          this._select(s);
-        } else {
-          this._pinned = null;
-          if (!s) this._select(null);
-        }
-      });
-    }
-
-    _select(s) {
-      if (s === this._sel) return;
-      this._sel = s;
-      applySelection(this.shadowRoot, s);
+    getCardSize() {
+      return 1;
     }
   };
 
@@ -1382,7 +1488,8 @@ if (typeof customElements !== "undefined" && !customElements.get(TAG)) {
 }
 if (typeof customElements !== "undefined") {
   for (const [tag, render, ids, size, details] of [
-    [PERIOD_TAG, renderPeriodCard, periodCardIds, 4, true],
+    [OVERVIEW_TAG, renderOverviewCard, overviewCardIds, 6, true],
+    [FLOW_TAG, renderFlowCard, flowCardIds, 4, false],
     [COMMUNITY_TAG, renderCommunityCard, communityCardIds, 2, false],
   ]) {
     if (!customElements.get(tag)) {
@@ -1390,4 +1497,7 @@ if (typeof customElements !== "undefined") {
     }
   }
   if (!customElements.get(STATUS_TAG)) customElements.define(STATUS_TAG, statusElement(HTMLElement));
+  if (!customElements.get(OLD_PERIOD_TAG)) {
+    customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
+  }
 }

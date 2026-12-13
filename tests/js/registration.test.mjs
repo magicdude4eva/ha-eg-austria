@@ -22,9 +22,24 @@ test("registers the element and the Add dashboard entry", () => {
     window.customStrategies.map((s) => [s.type, s.strategyType]),
     [["eg-austria", "dashboard"]]
   );
-  for (const tag of ["eg-austria-period-card", "eg-austria-community-card", "eg-austria-status-card"]) {
+  for (const tag of [
+    "eg-austria-overview-card",
+    "eg-austria-flow-card",
+    "eg-austria-community-card",
+    "eg-austria-status-card",
+    "eg-austria-period-card",
+  ]) {
     assert.equal(typeof defined.get(tag).prototype.setConfig, "function", tag);
   }
+  // The old period card only says that it was replaced (#121).
+  const Old = defined.get("eg-austria-period-card");
+  const old = new Old();
+  old.attachShadow = function () {
+    this.shadowRoot = { innerHTML: "" };
+  };
+  old.setConfig({ donuts: [] });
+  old.hass = { locale: { language: "de" } };
+  assert.match(old.shadowRoot.innerHTML, /Übersichts- und Flusskarte ersetzt/);
 });
 
 test("getCreateSuggestions pre-fills title and icon", async () => {
