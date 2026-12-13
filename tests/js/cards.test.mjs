@@ -645,7 +645,9 @@ test("layout: tiles in a grid, community rows share columns", () => {
   assert.match(html, /<div class="tiles"><div class="tile">/);
   assert.match(html, /<div class="tiles"><div class="tile small">/);
   // The value and the line under it sit on the right in every tile.
-  assert.match(html, /\.tile \.big,\.tile \.sub\{text-align:right\}/);
+  assert.match(html, /\.tile \.big,\.tile \.sub,\.tile\.small \.money\{text-align:right\}/);
+  // The previous period in the four tiles is centred.
+  assert.match(html, /\.tile \.prev\{text-align:center\}/);
   const card = renderCommunityCard(COMMUNITY, TOTALS, period, "en");
   // A row without € or share keeps empty cells, so the kWh stay in one column.
   assert.match(card, /<div class="rows"><div class="bar">/);

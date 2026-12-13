@@ -918,7 +918,8 @@ h2{margin:0;font-size:1.2em;font-weight:500;color:var(--primary-text-color)}
 .tile .th{display:flex;align-items:baseline;gap:8px;font-weight:500}
 .tile .th .pct{margin-left:auto;color:var(--secondary-text-color);font-size:.875em;white-space:nowrap}
 .big{font-size:1.5em;font-weight:500;line-height:1.2;white-space:nowrap;color:var(--primary-text-color)}
-.tile .big,.tile .sub{text-align:right}
+.tile .big,.tile .sub,.tile.small .money{text-align:right}
+.tile .prev{text-align:center}
 .small .big{font-size:1.25em}
 .lines{display:grid;grid-template-columns:auto 1fr auto;column-gap:6px;row-gap:2px;align-items:center}
 .lines .line{display:contents}
