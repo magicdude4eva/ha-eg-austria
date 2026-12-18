@@ -310,8 +310,9 @@ async def test_summary_sensors(
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry_id)
     summary_ids = {e.unique_id for e in entries if e.entity_category is None}
     # 2 site + 2 x 2 community + 3 PV values, each for two periods, and
-    # (issue #75) 2 site + 2 x 2 community € values without prices.
-    assert len(summary_ids) == 18 + 12
+    # (issue #75) 2 site + 2 x 2 community € values without prices, and
+    # (issue #126) the invoice event.
+    assert len(summary_ids) == 18 + 12 + 1
     assert f"{entry_id}_pv_self_consumed_last_month" in summary_ids
     assert not any("deviation" in uid for uid in summary_ids)
 

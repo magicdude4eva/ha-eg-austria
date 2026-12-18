@@ -20,6 +20,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
+import re
 from typing import Any
 
 from .exceptions import SchemaError
@@ -867,6 +868,51 @@ def parse_transactions(raw: Any) -> list[Transaction]:
                 community_name=_opt_str(
                     _get(obj, "energyCommunityShortName", path),
                     _key(path, "energyCommunityShortName"),
+                ),
+            )
+        )
+    return result
+
+
+# ---------------------------------------------------------------------------
+# billing/pending-invoices (issue #126, ADR 0017)
+
+_YEAR_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+@dataclass(frozen=True, slots=True)
+class PendingInvoice:
+    """A month the portal has not invoiced yet.
+
+    Only the month and whether its data is complete are kept: the amount is
+    one net sum over all communities and directions (ADR 0002).
+    """
+
+    year: int
+    month: int
+    data_complete: bool
+
+
+def parse_pending_invoices(raw: Any) -> list[PendingInvoice]:
+    """Parse ``billing/pending-invoices`` (object with ``pendingInvoices``)."""
+
+    obj = _require_dict(raw, "")
+    result = []
+    for i, item in enumerate(
+        _require_list(_get(obj, "pendingInvoices", ""), "pendingInvoices")
+    ):
+        path = f"pendingInvoices[{i}]"
+        row = _require_dict(item, path)
+        text = _str(_get(row, "yearMonth", path), _key(path, "yearMonth"))
+        match = _YEAR_MONTH.match(text)
+        if match is None or not 1 <= int(match.group(2)) <= 12:
+            raise SchemaError("S3", _key(path, "yearMonth"), "expected YYYY-MM")
+        result.append(
+            PendingInvoice(
+                year=int(match.group(1)),
+                month=int(match.group(2)),
+                data_complete=_bool(
+                    _get(row, "isDataComplete", path), _key(path, "isDataComplete")
                 ),
             )
         )

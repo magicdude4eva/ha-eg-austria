@@ -73,6 +73,11 @@
       "grid_consumption_deviation_last_month": {
         "default": "mdi:scale-unbalanced"
       }
+    },
+    "event": {
+      "invoice": {
+        "default": "mdi:receipt-text-outline"
+      }
     }
   },
   "services": {

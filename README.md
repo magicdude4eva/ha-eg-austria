@@ -444,6 +444,30 @@ The [€ summary sensors](#-summary-sensors) and the
 > sensors): before that, the latest weeks are still estimates, and the
 > statistic is about two weeks behind your live source.
 
+### Invoice event
+
+One event entity on the service device, **Invoice**, fires when the portal
+books a new invoice or credit note for one of your communities
+(`invoice_booked`), when a correction or rebill arrives
+(`invoice_corrected`), and when a month is late (`invoice_overdue`): its data
+is complete, 25 days have passed since the month ended, and a community that
+billed earlier has not invoiced it. A late month is announced once. The first
+run after installing or updating only learns the existing invoices, so old ones
+are not announced (a month that is already late is). The integration sends no message itself; an automation
+does (see [Examples](#examples)).
+
+| Attribute | Content |
+|---|---|
+| `event_type` | `invoice_booked`, `invoice_corrected` or `invoice_overdue` |
+| `community` | The community's name in the portal |
+| `month` | The billed month, `YYYY-MM` |
+| `direction` | `consumption` or `generation` (not for a correction) |
+| `amount` | EUR, positive when you are paid (not for a late invoice) |
+| `days_overdue` | Days since the month ended (late invoices only) |
+
+It reads `billing/pending-invoices` (read-only) next to the transactions it
+already reads; if that request fails, only the late-invoice event waits.
+
 ### Diagnostic sensors
 
 On the "EG Austria" service device:
@@ -799,6 +823,30 @@ actions:
 
 *Skipped (maintenance)* is left out because the run is retried after the
 maintenance; a down portal has its own repair after three days.
+
+### Automation: notify on a new or late invoice
+
+Replace the entity id with the one of your **Invoice** event (**Settings →
+Devices & services → EG Austria → device**) and the notify action with yours.
+
+```yaml
+alias: EG Austria invoice
+triggers:
+  - trigger: state
+    entity_id: event.eg_austria_home_invoice
+actions:
+  - action: notify.notify
+    data:
+      title: EG Austria
+      message: >-
+        {% set a = trigger.to_state.attributes %}
+        {% if a.event_type == 'invoice_overdue' %}
+          {{ a.community }}: invoice for {{ a.month }} is {{ a.days_overdue }} days late.
+        {% else %}
+          {{ a.community }} {{ a.month }}: {{ '%+.2f' | format(a.amount) }} EUR
+          ({{ a.event_type }}).
+        {% endif %}
+```
 
 ### Automation: an extra weekly re-fetch
 

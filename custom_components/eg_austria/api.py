@@ -49,6 +49,7 @@ from .models import (
     DayCompleteness,
     Maintenance,
     MeteringPointInfo,
+    PendingInvoice,
     PortalVersion,
     SessionInfo,
     Transaction,
@@ -56,6 +57,7 @@ from .models import (
     parse_day_completeness,
     parse_maintenance,
     parse_metering_points,
+    parse_pending_invoices,
     parse_session,
     parse_transactions,
     parse_version,
@@ -88,6 +90,8 @@ PATH_VERSION: Final = "/v1/version"
 PATH_SESSION: Final = "/v1/portal/portal-session"
 # ADR 0008, issue #74: settled amounts per community, direction and month.
 PATH_TRANSACTIONS: Final = "/v1/portal/member/{member}/billing/transactions"
+# ADR 0017, issue #126: months not invoiced yet, only to spot a late invoice.
+PATH_PENDING_INVOICES: Final = "/v1/portal/member/{member}/billing/pending-invoices"
 _FINGERPRINTED: Final = {
     PATH_ANALYSIS: "analysis-data",
     PATH_DAY_COMPLETENESS: "day-completeness",
@@ -105,6 +109,7 @@ WHITELIST: Final[frozenset[tuple[str, str]]] = frozenset(
         PATH_VERSION,
         PATH_SESSION,
         PATH_TRANSACTIONS,
+        PATH_PENDING_INVOICES,
     )
 )
 _METHOD: Final = "GET"
@@ -289,6 +294,13 @@ class EgAustriaClient:
         """``GET billing/transactions``: every settled amount (ADR 0008)."""
 
         return parse_transactions(await self._get(PATH_TRANSACTIONS, member=member))
+
+    async def get_pending_invoices(self, member: str) -> list[PendingInvoice]:
+        """``GET billing/pending-invoices``: months not invoiced yet (ADR 0017)."""
+
+        return parse_pending_invoices(
+            await self._get(PATH_PENDING_INVOICES, member=member)
+        )
 
     async def get_version(self) -> PortalVersion:
         """``GET version``."""

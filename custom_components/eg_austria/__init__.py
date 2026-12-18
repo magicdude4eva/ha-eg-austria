@@ -49,7 +49,7 @@ from .snapshot import setup_shape, slug_map
 from .token import TokenKind
 
 CONFIG_SCHEMA: Final = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS: Final = [Platform.SENSOR]
+PLATFORMS: Final = [Platform.EVENT, Platform.SENSOR]
 
 LABEL_PREFIX: Final = f"component.{DOMAIN}.selector.statistic_name.options."
 # Upper bound for the setup check (ADR 0013); the client alone may take two
