@@ -74,8 +74,10 @@ const CONFIG = {
   text: {
     info: "Info",
     noData: "No months yet.",
+    both: "Both",
     import: "Import",
     feedIn: "Feed-in",
+    subBoth: "Both shares.",
     subImport: "Share of your consumption.",
     subFeedIn: "Share of your feed-in.",
     last12: "Last 12 months",
@@ -133,4 +135,23 @@ test("view: the trend card sits with the 12-month charts, only with statistics",
   assert.ok(heading.cards.some((c) => c.cards && c.cards.some((x) => x.type === "custom:eg-austria-trend-card")));
   const none = buildView(ENTRY({}), { language: "en" });
   assert.equal(cardsOf(none).find((c) => c.type === "custom:eg-austria-trend-card"), undefined);
+});
+
+test("card: Both draws the two directions side by side without the year before", () => {
+  const d = trendData(stats, IDS, CUTOFF);
+  const html = renderTrend(CONFIG, d, "both", "en", 680);
+  assert.match(html, /Both shares\./);
+  assert.match(html, /data-metric="both" aria-pressed="true"/);
+  assert.doesNotMatch(html, /class="ring"|class="prevline"/);
+  // Two bars per month, 12 months, plus the legend items.
+  assert.equal((html.match(/<rect x=/g) || []).length, 24);
+  assert.match(html, /Import: 50% \(/);
+  assert.match(html, /Feed-in: 25% \(/);
+});
+
+test("card: Both falls back to one direction when the other has no statistics", () => {
+  const only = trendData({ c: stats.c, cc: stats.cc }, { consumption: "c", consumptionCommunity: "cc" }, CUTOFF);
+  const html = renderTrend(CONFIG, only, "both", "en", 600);
+  assert.match(html, /Share of your consumption\./);
+  assert.doesNotMatch(html, /data-metric/);
 });

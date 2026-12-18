@@ -150,15 +150,17 @@ const TEXT = {
     infoDay:
       "Average day of the picked period (up to Data complete until), in kWh per hour, from the stored hourly values. Days without any value are left out. The dashed frame marks the best three hours (between 06 and 22 h) in which most of your consumption came from the communities: a good time for the washing machine or the car. Grey hours are night, from sunrise and sunset at your Home Assistant location; feed-in then is typically from a home battery.",
     trendTitle: "Community share by month",
+    trendBoth: "Both",
     trendImport: "Import",
     trendFeedIn: "Feed-in",
+    trendSubBoth: "Share of your consumption from the communities and of your feed-in to them.",
     trendSubImport: "Share of your consumption that came from the communities.",
     trendSubFeedIn: "Share of your feed-in that went to the communities.",
     trendPrev: "Same month a year earlier",
     trendSoFar: "month so far",
     trendNoData: "No months with community data yet.",
     infoTrend:
-      "Per month, the share of your consumption from the communities (Import) or of your feed-in to the communities (Feed-in), with the same month a year earlier as a ring once the history reaches back that far. Counted only up to Data complete until: a month with a split for part of its days is drawn hatched (month so far). The first month of the history is left out because it starts mid-month.",
+      "Per month, the share of your consumption from the communities (Import) or of your feed-in to the communities (Feed-in), with the same month a year earlier as a ring and line once the history reaches back that far (single views; Both shows the two shares side by side). Counted only up to Data complete until: a month with a split for part of its days is drawn hatched (month so far). The first month of the history is left out because it starts mid-month.",
     infoMoney:
       "€: community amounts are provisional until EG Austria settles the month, then they match the invoice. They differ from the portal's Energieanalyse, which prices Zero kWh at the standard rate. Surplus uses your surplus price; supplier cost (energy only, no grid fees) and savings use your supplier price (options).",
   },
@@ -270,15 +272,17 @@ const TEXT = {
     infoDay:
       "Durchschnittlicher Tag des gewählten Zeitraums (bis Daten vollständig bis), in kWh pro Stunde, aus den gespeicherten Stundenwerten. Tage ohne Werte zählen nicht. Der gestrichelte Rahmen markiert die besten drei Stunden (zwischen 06 und 22 Uhr), in denen der größte Teil deines Bezugs aus den Gemeinschaften kam: ein guter Zeitpunkt für Waschmaschine oder Auto. Graue Stunden sind Nacht, nach Sonnenauf- und -untergang am Standort von Home Assistant; die Einspeisung dann kommt typisch aus einem Heimspeicher.",
     trendTitle: "Gemeinschaftsanteil pro Monat",
+    trendBoth: "Beides",
     trendImport: "Bezug",
     trendFeedIn: "Einspeisung",
+    trendSubBoth: "Anteil deines Bezugs aus den Gemeinschaften und deiner Einspeisung an sie.",
     trendSubImport: "Anteil deines Bezugs, der aus den Gemeinschaften kam.",
     trendSubFeedIn: "Anteil deiner Einspeisung, der an die Gemeinschaften ging.",
     trendPrev: "Gleicher Monat im Vorjahr",
     trendSoFar: "Monat bisher",
     trendNoData: "Noch keine Monate mit Gemeinschaftsdaten.",
     infoTrend:
-      "Pro Monat der Anteil deines Bezugs aus den Gemeinschaften (Bezug) oder deiner Einspeisung an die Gemeinschaften (Einspeisung), mit dem gleichen Monat im Vorjahr als Ring, sobald die Historie so weit zurückreicht. Gezählt nur bis Daten vollständig bis: ein Monat mit Aufteilung für einen Teil seiner Tage ist schraffiert (Monat bisher). Der erste Monat der Historie fehlt, weil er mitten im Monat beginnt.",
+      "Pro Monat der Anteil deines Bezugs aus den Gemeinschaften (Bezug) oder deiner Einspeisung an die Gemeinschaften (Einspeisung), mit dem gleichen Monat im Vorjahr als Ring und Linie, sobald die Historie so weit zurückreicht (Einzelansichten; Beides zeigt die zwei Anteile nebeneinander). Gezählt nur bis Daten vollständig bis: ein Monat mit Aufteilung für einen Teil seiner Tage ist schraffiert (Monat bisher). Der erste Monat der Historie fehlt, weil er mitten im Monat beginnt.",
     infoMoney:
       "€: Gemeinschaftsbeträge sind vorläufig, bis EG Austria den Monat abrechnet; danach entsprechen sie der Rechnung. Sie weichen von der Energieanalyse im Portal ab, die Zero-kWh zum Standardtarif bewertet. Der Überschuss nutzt deinen Überschusspreis, Lieferantenkosten (nur Energie, ohne Netzentgelte) und Ersparnis deinen Lieferantenpreis (Optionen).",
   },
@@ -688,8 +692,10 @@ const trendCard = (entry, t) => {
     text: {
       info: t.infoTrend,
       noData: t.trendNoData,
+      both: t.trendBoth,
       import: t.trendImport,
       feedIn: t.trendFeedIn,
+      subBoth: t.trendSubBoth,
       subImport: t.trendSubImport,
       subFeedIn: t.trendSubFeedIn,
       last12: t.last12,
@@ -1940,24 +1946,106 @@ const TREND_STYLE = `<style>
 .pct text,text.pct{fill:var(--primary-text-color)}
 </style>`;
 
+const IMPORT_COLOR = COLORS.communities[0];
+const FEED_COLOR = COLORS.source;
+
+// Import and feed-in side by side: two thin bars per month on the same
+// 0 to 100 % scale, without the year before (four series would be too much).
+const renderTrendBoth = (config, data, lang, width) => {
+  const t = config.text;
+  const W = Math.max(Math.round(width), 240);
+  const H = 230;
+  const L = 34;
+  const R = 6;
+  const T = 16;
+  const B = 34;
+  const n = data.months.length;
+  const cw = (W - L - R) / n;
+  const every = cw < 30 ? 2 : 1;
+  const bw = Math.max(Math.min(cw * 0.36, 24), 2);
+  const gap = Math.min(3, bw / 4);
+  const labels = cw >= 44;
+  const y = (v) => T + (H - T - B) * (1 - Math.min(Math.max(v, 0), 100) / 100);
+  const pct = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
+  const kwhFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+  let grid = "";
+  for (const v of [0, 25, 50, 75, 100]) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${v}</text>`;
+  }
+  const series = [
+    ["imp", IMPORT_COLOR, "soFarImp", t.import],
+    ["exp", FEED_COLOR, "soFarFeed", t.feedIn],
+  ];
+  const groups = data.months
+    .map((m, i) => {
+      const cx = L + i * cw + cw / 2;
+      const month = m.start.toLocaleDateString(lang, { month: "long", year: "numeric" });
+      const tip = [
+        month,
+        ...series
+          .filter(([k]) => m[k])
+          .map(
+            ([k, , , name]) =>
+              `${name}: ${pct.format(m[k].share / 100)} (${kwhFormat.format(m[k].community)} / ${kwhFormat.format(m[k].total)} kWh)${m[k].partial ? `, ${t.soFar}` : ""}`
+          ),
+      ].join("\n");
+      const bars = series
+        .map(([k, color, pattern], j) => {
+          const c = m[k];
+          if (!c) return "";
+          const x = cx + (j === 0 ? -bw - gap / 2 : gap / 2);
+          const top = y(c.share);
+          return `<rect x="${f1(x)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(Math.max(y(0) - top, 1))}" rx="2" fill="${c.partial ? `url(#${pattern})` : color}"/>${
+            labels ? `<text class="pct" x="${f1(x + bw / 2)}" y="${f1(top - 4)}" text-anchor="middle" style="font-size:10px">${Math.round(c.share)}</text>` : ""
+          }`;
+        })
+        .join("");
+      const label = m.start.toLocaleDateString(lang, { month: "short" });
+      const year =
+        i === 0 || m.start.getMonth() === 0
+          ? `<text x="${f1(cx)}" y="${H - 6}" text-anchor="middle">${m.start.getFullYear()}</text>`
+          : "";
+      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bars}${i % every ? "" : `<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}`}</g>`;
+    })
+    .join("");
+  const patterns = series
+    .map(
+      ([, color, id]) =>
+        `<pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${color}" fill-opacity=".3"/><line x1="0" y1="0" x2="0" y2="5" stroke="${color}" stroke-width="2"/></pattern>`
+    )
+    .join("");
+  const anyPartial = data.months.some((m) => (m.imp && m.imp.partial) || (m.exp && m.exp.partial));
+  const legend = `<div class="legend">${series
+    .map(([, color, , name]) => `<span><i class="dot" style="background:${color}"></i>${escapeHtml(name)}</span>`)
+    .join("")}${anyPartial ? `<span><i class="dot hatch" style="--c:${IMPORT_COLOR}"></i>${escapeHtml(t.soFar)}</span>` : ""}</div>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}"><defs>${patterns}</defs><g class="grid">${grid}</g>${groups}</svg>`;
+  return `<div class="meta">${escapeHtml(t.subBoth)}</div>${legend}<div class="plot">${svg}</div>`;
+};
+
 export const renderTrend = (config, data, metric, lang, width = 600) => {
   const t = config.text;
   const info = infoIcon([t.info]);
   const key = metric === "exp" ? "exp" : "imp";
   const prevKey = key === "exp" ? "prevExp" : "prevImp";
+  const both = metric === "both" && data.hasImp && data.hasExp;
   const tabs =
     data.hasImp && data.hasExp
       ? `<div class="tabs">${[
+          ["both", t.both],
           ["imp", t.import],
           ["exp", t.feedIn],
         ]
-          .map(([k, name]) => `<button type="button" data-metric="${k}" aria-pressed="${k === key}">${escapeHtml(name)}</button>`)
+          .map(
+            ([k, name]) =>
+              `<button type="button" data-metric="${k}" aria-pressed="${both ? k === "both" : k === key}">${escapeHtml(name)}</button>`
+          )
           .join("")}</div>`
       : "";
   const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2>${tabs}</div>`;
   const wrap = (body) => `${STYLE}${CHART_STYLE}${TREND_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
-  const cells = data.months.map((m) => m[key]);
+  const cells = both ? data.months.flatMap((m) => [m.imp, m.exp]) : data.months.map((m) => m[key]);
   if (!cells.some(Boolean)) return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
+  if (both) return wrap(renderTrendBoth(config, data, lang, width));
   const sub = key === "exp" ? t.subFeedIn : t.subImport;
   const anyPrev = data.months.some((m) => m[prevKey]);
   const anyPartial = cells.some((c) => c && c.partial);
@@ -1972,6 +2060,7 @@ export const renderTrend = (config, data, metric, lang, width = 600) => {
   const B = 34;
   const n = data.months.length;
   const cw = (W - L - R) / n;
+  const every = cw < 30 ? 2 : 1;
   const bw = Math.max(Math.min(cw * 0.6, 36), 2);
   const y = (v) => T + (H - T - B) * (1 - Math.min(Math.max(v, 0), 100) / 100);
   const pct = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
@@ -2004,7 +2093,7 @@ export const renderTrend = (config, data, metric, lang, width = 600) => {
         i === 0 || m.start.getMonth() === 0
           ? `<text x="${f1(cx)}" y="${H - 6}" text-anchor="middle">${m.start.getFullYear()}</text>`
           : "";
-      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bar}<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}</g>`;
+      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bar}${i % every ? "" : `<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}`}</g>`;
     })
     .join("");
   // The year before as a line through consecutive months, rings on top.
@@ -2067,7 +2156,9 @@ export const trendElement = (Base) =>
     _draw() {
       if (!this._data) return;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
-      if (!this._metric || (this._metric === "exp" && !this._data.hasExp)) this._metric = this._data.hasImp ? "imp" : "exp";
+      const two = this._data.hasImp && this._data.hasExp;
+      if (!this._metric || (!two && this._metric === "both")) this._metric = two ? "both" : this._data.hasImp ? "imp" : "exp";
+      if (this._metric === "exp" && !this._data.hasExp) this._metric = "imp";
       const width = this._width ? this._width - 32 : 600;
       this.shadowRoot.innerHTML = renderTrend(this._config, this._data, this._metric, this._lang, width);
       for (const button of this.shadowRoot.querySelectorAll("button[data-metric]")) {
