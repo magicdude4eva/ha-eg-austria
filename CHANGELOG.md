@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard: **Typical day** card (#125). It follows the date picker. Your average day
+  in that period (up to *Data complete until*) by clock hour: consumption from the
+  communities and the supplier with the best three hours for big consumers, and
+  feed-in with the hours while the sun is down shaded, including the community
+  share at night versus by day. Built from the stored hourly statistics (no new
+  portal requests); sunrise and sunset come from the Home Assistant location.
+
 ## [0.2.3] - 2026-12-13
 
 New dashboard: overview tiles, our own charts, and it opens on the latest

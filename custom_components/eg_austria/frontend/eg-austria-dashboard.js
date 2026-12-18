@@ -24,6 +24,7 @@ const COMMUNITY_TAG = "eg-austria-community-card";
 const STATUS_TAG = "eg-austria-status-card";
 const ROW_TAG = "eg-austria-row-card";
 const CHART_TAG = "eg-austria-chart-card";
+const DAY_TAG = "eg-austria-day-card";
 const DOCS_URL =
   "https://github.com/magicdude4eva/ha-eg-austria#energy-community-dashboard";
 // A group of houses: members of an energy community sharing their energy.
@@ -132,6 +133,21 @@ const TEXT = {
     settled: "settled",
     provisional: "provisional",
     partlySettled: "partly settled",
+    typicalDay: "Typical day",
+    dayMeta: "Average of {days} days, {period}",
+    dayConsumption: "Consumption by hour",
+    dayFeedIn: "Feed-in by hour",
+    dayFrom: "From communities",
+    dayTo: "To communities",
+    dayNight: "Sun down",
+    dayBest: "Best time for big consumers: {from} h, {pct} from communities.",
+    dayNoWindow: "No time of day with a noticeable community share yet.",
+    dayNightLine: "Feed-in while the sun is down: {pct} of your feed-in, {night} of it to communities (daytime: {day}).",
+    dayNoNight: "No feed-in while the sun is down in this period.",
+    dayNightBest: "Best night hour: {hour} h.",
+    dayNoData: "No complete days in this period.",
+    infoDay:
+      "Average day of the picked period (up to Data complete until), in kWh per hour, from the stored hourly values. Days without any value are left out. The dashed frame marks the best three hours (between 06 and 22 h) in which most of your consumption came from the communities: a good time for the washing machine or the car. Grey hours are night, from sunrise and sunset at your Home Assistant location; feed-in then is typically from a home battery.",
     infoMoney:
       "€: community amounts are provisional until EG Austria settles the month, then they match the invoice. They differ from the portal's Energieanalyse, which prices Zero kWh at the standard rate. Surplus uses your surplus price; supplier cost (energy only, no grid fees) and savings use your supplier price (options).",
   },
@@ -227,6 +243,21 @@ const TEXT = {
     settled: "abgerechnet",
     provisional: "vorläufig",
     partlySettled: "teilweise abgerechnet",
+    typicalDay: "Typischer Tag",
+    dayMeta: "Durchschnitt von {days} Tagen, {period}",
+    dayConsumption: "Bezug pro Stunde",
+    dayFeedIn: "Einspeisung pro Stunde",
+    dayFrom: "Aus Gemeinschaften",
+    dayTo: "An Gemeinschaften",
+    dayNight: "Sonne unten",
+    dayBest: "Beste Zeit für große Verbraucher: {from} Uhr, {pct} aus Gemeinschaften.",
+    dayNoWindow: "Noch keine Tageszeit mit nennenswertem Gemeinschaftsanteil.",
+    dayNightLine: "Einspeisung bei untergegangener Sonne: {pct} deiner Einspeisung, davon {night} an Gemeinschaften (tagsüber: {day}).",
+    dayNoNight: "In diesem Zeitraum keine Einspeisung bei untergegangener Sonne.",
+    dayNightBest: "Beste Nachtstunde: {hour} Uhr.",
+    dayNoData: "Keine vollständigen Tage in diesem Zeitraum.",
+    infoDay:
+      "Durchschnittlicher Tag des gewählten Zeitraums (bis Daten vollständig bis), in kWh pro Stunde, aus den gespeicherten Stundenwerten. Tage ohne Werte zählen nicht. Der gestrichelte Rahmen markiert die besten drei Stunden (zwischen 06 und 22 Uhr), in denen der größte Teil deines Bezugs aus den Gemeinschaften kam: ein guter Zeitpunkt für Waschmaschine oder Auto. Graue Stunden sind Nacht, nach Sonnenauf- und -untergang am Standort von Home Assistant; die Einspeisung dann kommt typisch aus einem Heimspeicher.",
     infoMoney:
       "€: Gemeinschaftsbeträge sind vorläufig, bis EG Austria den Monat abrechnet; danach entsprechen sie der Rechnung. Sie weichen von der Energieanalyse im Portal ab, die Zero-kWh zum Standardtarif bewertet. Der Überschuss nutzt deinen Überschusspreis, Lieferantenkosten (nur Energie, ohne Netzentgelte) und Ersparnis deinen Lieferantenpreis (Optionen).",
   },
@@ -645,6 +676,46 @@ const groupCard = (entry, t, title, parts, source, info, compare) => ({
     by: { hour: t.byHour, day: t.byDay, month: t.byMonth },
   },
 });
+
+// Typical day (#125): follows the picker like the charts.
+const dayCard = (entry, t, collection) => {
+  const s = entry.statistics;
+  const consumption = s.consumption && s.consumption_from_community;
+  const generation = s.generation && s.generation_to_community;
+  if (!consumption && !generation) return null;
+  return {
+    type: `custom:${DAY_TAG}`,
+    title: t.typicalDay,
+    collection_key: collection,
+    consumption: consumption ? s.consumption : null,
+    consumption_community: consumption ? s.consumption_from_community : null,
+    generation: generation ? s.generation : null,
+    generation_community: generation ? s.generation_to_community : null,
+    complete_until: entry.entities.data_complete_until || null,
+    text: {
+      info: t.infoDay,
+      noData: t.dayNoData,
+      meta: t.dayMeta,
+      consumption: t.dayConsumption,
+      feedIn: t.dayFeedIn,
+      dayFrom: t.dayFrom,
+      dayTo: t.dayTo,
+      supplier: t.supplier,
+      surplusBuyer: t.surplusBuyer,
+      night: t.dayNight,
+      best: t.dayBest,
+      noWindow: t.dayNoWindow,
+      nightLine: t.dayNightLine,
+      noNight: t.dayNoNight,
+      nightBest: t.dayNightBest,
+    },
+  };
+};
+
+const daySection = (entry, t, collection) => {
+  const card = dayCard(entry, t, collection);
+  return card ? section([rowCard([card])]) : null;
+};
 
 const checksSection = (entry, t, collection) => {
   const s = entry.statistics;
@@ -1734,6 +1805,338 @@ export const chartElement = (Base) =>
     }
   };
 
+// --- Typical day (#125) ------------------------------------------------------
+//
+// Average day of the picked period, up to "Data complete until", from the
+// hourly statistics the integration already stores (no extra requests):
+// consumption and feed-in per clock hour with the community part, the best
+// three hours for big consumers, and feed-in while the sun is down (a home
+// battery exporting in the evening). Days count only if they have any value.
+
+// Shortest community share worth recommending a time window for, in %.
+export const MIN_WINDOW_SHARE = 5;
+
+const RAD = Math.PI / 180;
+
+// Sunrise and sunset (UTC instants) for a local calendar day at a place, from
+// the NOAA approximation (good to a few minutes). Null where the sun doesn't
+// rise or set. The local day is taken as the same UTC day, true for Europe.
+export const sunTimes = (year, month, day, lat, lon) => {
+  const base = Date.UTC(year, month - 1, day);
+  const doy = Math.round((base - Date.UTC(year, 0, 1)) / DAY) + 1;
+  const g = ((2 * Math.PI) / 365) * (doy - 1);
+  const eq =
+    229.18 *
+    (0.000075 +
+      0.001868 * Math.cos(g) -
+      0.032077 * Math.sin(g) -
+      0.014615 * Math.cos(2 * g) -
+      0.040849 * Math.sin(2 * g));
+  const dec =
+    0.006918 -
+    0.399912 * Math.cos(g) +
+    0.070257 * Math.sin(g) -
+    0.006758 * Math.cos(2 * g) +
+    0.000907 * Math.sin(2 * g) -
+    0.002697 * Math.cos(3 * g) +
+    0.00148 * Math.sin(3 * g);
+  const c = (Math.cos(90.833 * RAD) - Math.sin(lat * RAD) * Math.sin(dec)) / (Math.cos(lat * RAD) * Math.cos(dec));
+  if (c < -1 || c > 1) return null;
+  const ha = Math.acos(c) / RAD;
+  return {
+    rise: new Date(base + (720 - 4 * (lon + ha) - eq) * 6e4),
+    set: new Date(base + (720 - 4 * (lon - ha) - eq) * 6e4),
+  };
+};
+
+// The local calendar day and clock hour of an instant in a time zone.
+const localParts = (zone) => {
+  let format;
+  try {
+    format = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone || undefined,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+    });
+  } catch (err) {
+    format = new Intl.DateTimeFormat("en-GB", { hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric" });
+  }
+  return (at) => {
+    const p = {};
+    for (const { type, value } of format.formatToParts(new Date(at))) p[type] = Number(value);
+    return { year: p.year, month: p.month, day: p.day, hour: p.hour % 24 };
+  };
+};
+
+// The best `length` hours in a row between `earliest` and `latest` o'clock:
+// the window where most of the consumption came from the communities.
+// Null without a window that reaches MIN_WINDOW_SHARE.
+export const bestWindow = (hours, length = 3, earliest = 6, latest = 22) => {
+  let best = null;
+  for (let from = earliest; from + length <= latest; from += 1) {
+    let total = 0;
+    let community = 0;
+    for (let h = from; h < from + length; h += 1) {
+      total += hours[h].total;
+      community += hours[h].community;
+    }
+    if (total <= 0) continue;
+    const share = (community / total) * 100;
+    if (!best || share > best.share) best = { from, to: from + length, share };
+  }
+  return best && best.share >= MIN_WINDOW_SHARE ? best : null;
+};
+
+// stats: { statistic id: [{ start, change }] } by hour.
+// ids: { consumption, consumptionCommunity, generation, generationCommunity }.
+export const dayProfile = (stats, ids, place) => {
+  const part = localParts(place.zone);
+  const rows = (id) =>
+    ((id && stats && stats[id]) || [])
+      .filter((r) => typeof r.change === "number")
+      .map((r) => {
+        const at = typeof r.start === "number" ? r.start : Date.parse(r.start);
+        return { at, change: r.change, ...part(at) };
+      });
+  const cons = rows(ids.consumption);
+  const consCom = rows(ids.consumptionCommunity);
+  const gen = rows(ids.generation);
+  const genCom = rows(ids.generationCommunity);
+  const dayKey = (r) => `${r.year}-${r.month}-${r.day}`;
+  const withData = new Set();
+  for (const r of [...cons, ...gen]) if (r.change > 0) withData.add(dayKey(r));
+  const days = withData.size;
+  const empty = () => Array.from({ length: 24 }, () => ({ total: 0, community: 0 }));
+  const hoursOf = (total, community) => {
+    const out = empty();
+    for (const r of total) if (withData.has(dayKey(r))) out[r.hour].total += r.change;
+    for (const r of community) if (withData.has(dayKey(r))) out[r.hour].community += r.change;
+    for (const h of out) {
+      h.total /= days || 1;
+      h.community /= days || 1;
+    }
+    return out;
+  };
+  const consumption = hoursOf(cons, consCom);
+  const generation = hoursOf(gen, genCom);
+  // Feed-in while the sun is down; a clock hour counts as a night hour if it
+  // was night on at least half of the days.
+  const community = new Map(genCom.map((r) => [r.at, r.change]));
+  const night = { total: 0, community: 0, dayTotal: 0, dayCommunity: 0 };
+  const nightDays = Array.from({ length: 24 }, () => new Set());
+  const nightHours = empty();
+  for (const r of gen) {
+    if (!withData.has(dayKey(r))) continue;
+    const sun = sunTimes(r.year, r.month, r.day, place.lat, place.lon);
+    const middle = r.at + 18e5;
+    const dark = sun ? middle < +sun.rise || middle > +sun.set : false;
+    const com = community.get(r.at) || 0;
+    if (dark) {
+      night.total += r.change;
+      night.community += com;
+      nightDays[r.hour].add(dayKey(r));
+      nightHours[r.hour].total += r.change;
+      nightHours[r.hour].community += com;
+    } else {
+      night.dayTotal += r.change;
+      night.dayCommunity += com;
+    }
+  }
+  const isNight = nightDays.map((set) => days > 0 && set.size * 2 >= days);
+  const bestNight = nightHours
+    .map((h, hour) => ({ hour, total: h.total / (days || 1), share: h.total > 0 ? (h.community / h.total) * 100 : 0 }))
+    .filter((h) => isNight[h.hour] && h.total >= 0.01)
+    .sort((a, b) => b.share - a.share || b.total - a.total)[0];
+  const all = night.total + night.dayTotal;
+  return {
+    days,
+    consumption,
+    generation,
+    best: bestWindow(consumption),
+    night: {
+      total: night.total,
+      share: all > 0 ? (night.total / all) * 100 : 0,
+      nightShare: night.total > 0 ? (night.community / night.total) * 100 : 0,
+      dayShare: night.dayTotal > 0 ? (night.dayCommunity / night.dayTotal) * 100 : 0,
+      hours: isNight,
+      best: bestNight ? bestNight.hour : null,
+    },
+  };
+};
+
+const DAY_STYLE = `<style>
+.sub{margin:10px 0 2px;font-weight:500;font-size:.95em}
+.note{color:var(--secondary-text-color);font-size:.875em;margin:2px 0 0;font-variant-numeric:tabular-nums}
+.band{fill:var(--primary-color);opacity:.14}
+.dark{fill:var(--divider-color);opacity:.45}
+.best{fill:none;stroke:var(--primary-color);stroke-width:1.5;stroke-dasharray:4 3}
+</style>`;
+
+const hourRange = (from, to) => `${String(from).padStart(2, "0")}–${String(to).padStart(2, "0")}`;
+
+// One by-hour chart: stacked community part and the rest, in average kWh per
+// hour. `mark` draws a window around hours, `shade` greys the hours given.
+const hourChart = (hours, parts, width, title, { mark, shade } = {}) => {
+  const W = Math.max(Math.round(width), 240);
+  const H = 150;
+  const L = 40;
+  const R = 4;
+  const T = 8;
+  const B = 20;
+  const cw = (W - L - R) / 24;
+  const bw = Math.max(Math.min(cw * 0.66, 24), 1);
+  const top = Math.max(...hours.map((h) => pos(h.total)), 0);
+  const step = niceStep(top);
+  const max = Math.max(step, Math.ceil(top / step - 1e-9) * step);
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const num = new Intl.NumberFormat(parts.lang, { maximumFractionDigits: 2 });
+  let grid = "";
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${num.format(v)}</text>`;
+  }
+  const dark = shade
+    ? shade
+        .map((on, h) => (on ? `<rect class="dark" x="${f1(L + h * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>` : ""))
+        .join("")
+    : "";
+  const bars = hours
+    .map((h, i) => {
+      const x = L + i * cw + (cw - bw) / 2;
+      const com = Math.min(pos(h.community), pos(h.total));
+      const rest = pos(h.total) - com;
+      const segs = [];
+      if (com > 0) segs.push([0, com, parts.communityColor]);
+      if (rest > 0) segs.push([com, rest, parts.restColor]);
+      const tip = `${hourRange(i, i + 1)} h: ${num.format(h.total)} kWh, ${parts.communityName}: ${num.format(com)} kWh`;
+      return `<g class="b"><title>${escapeHtml(tip)}</title>${segs
+        .map(([b0, v, fill], s) => {
+          const t0 = y(b0 + v);
+          return `<rect x="${f1(x)}" y="${f1(t0)}" width="${f1(bw)}" height="${f1(Math.max(y(b0) - t0 - (s < segs.length - 1 ? 0.5 : 0), 0))}"${s === segs.length - 1 ? ' rx="2"' : ""} fill="${fill}"/>`;
+        })
+        .join("")}</g>`;
+    })
+    .join("");
+  const win = mark
+    ? `<rect class="band" x="${f1(L + mark.from * cw)}" y="${T}" width="${f1((mark.to - mark.from) * cw)}" height="${H - T - B}" rx="4"/><rect class="best" x="${f1(L + mark.from * cw)}" y="${T}" width="${f1((mark.to - mark.from) * cw)}" height="${H - T - B}" rx="4"/>`
+    : "";
+  const labels = Array.from({ length: 24 }, (_, i) =>
+    i % 3 ? "" : `<text x="${f1(L + i * cw + cw / 2)}" y="${H - 5}" text-anchor="middle">${String(i).padStart(2, "0")}</text>`
+  ).join("");
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(title)}"><g class="grid">${grid}</g>${dark}${win}${bars}${labels}</svg>`;
+};
+
+export const renderDayCard = (config, profile, periodLabel, lang, width = 600) => {
+  const t = config.text;
+  const info = infoIcon([t.info]);
+  const meta = profile.days ? t.meta.replace("{days}", profile.days).replace("{period}", periodLabel) : "";
+  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(meta)}</span></div>`;
+  const wrap = (body) => `${STYLE}${CHART_STYLE}${DAY_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
+  if (!profile.days) return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
+  const pct = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
+  const share = (v) => pct.format(v / 100);
+  const legend = (items) =>
+    `<div class="legend">${items.map(([name, color]) => `<span><i class="dot" style="background:${color}"></i>${escapeHtml(name)}</span>`).join("")}</div>`;
+  const out = [];
+  if (config.consumption) {
+    const b = profile.best;
+    const line = b
+      ? t.best.replace("{from}", hourRange(b.from, b.to)).replace("{pct}", share(b.share))
+      : t.noWindow;
+    out.push(
+      `<div class="sub">${escapeHtml(t.consumption)}</div>${legend([
+        [t.dayFrom, COLORS.communities[0]],
+        [t.supplier, COLORS.supplier],
+      ])}<div class="plot">${hourChart(
+        profile.consumption,
+        { lang, communityColor: COLORS.communities[0], restColor: COLORS.supplier, communityName: t.dayFrom },
+        width,
+        t.consumption,
+        { mark: b }
+      )}</div><div class="note">${escapeHtml(line)}</div>`
+    );
+  }
+  if (config.generation) {
+    const n = profile.night;
+    const hasNight = n.total > 0.005;
+    const line = hasNight
+      ? t.nightLine
+          .replace("{pct}", share(n.share))
+          .replace("{night}", share(n.nightShare))
+          .replace("{day}", share(n.dayShare))
+      : t.noNight;
+    const best = hasNight && n.best !== null ? ` ${t.nightBest.replace("{hour}", hourRange(n.best, n.best + 1))}` : "";
+    out.push(
+      `<div class="sub">${escapeHtml(t.feedIn)}</div>${legend([
+        [t.dayTo, COLORS.communities[0]],
+        [t.surplusBuyer, COLORS.surplus],
+        [t.night, "var(--divider-color)"],
+      ])}<div class="plot">${hourChart(
+        profile.generation,
+        { lang, communityColor: COLORS.communities[0], restColor: COLORS.surplus, communityName: t.dayTo },
+        width,
+        t.feedIn,
+        { shade: n.hours }
+      )}</div><div class="note">${escapeHtml(line + best)}</div>`
+    );
+  }
+  return wrap(out.join(""));
+};
+
+export const dayCardIds = (config) =>
+  [config.consumption, config.consumption_community, config.generation, config.generation_community].filter(Boolean);
+
+// Follows the date picker like the chart card (same period logic).
+export const dayElement = (Base) =>
+  class extends chartElement(Base) {
+    getCardSize() {
+      return 6;
+    }
+
+    _sync() {
+      if (!this._hass || !this._config || !this._connected) return;
+      const { start, end } = this._range();
+      const cutoff = completeCutoff(this._hass, this._config.complete_until);
+      const lang = language(this._hass);
+      const key = `${+start}|${+end}|${cutoff ? +cutoff : ""}|${lang}`;
+      if (key === this._key) return;
+      this._key = key;
+      // Only complete days, and never the future.
+      const now = new Date();
+      const limit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const until = [end, limit, cutoff].filter(Boolean).reduce((a, b) => (a < b ? a : b));
+      const ids = dayCardIds(this._config);
+      const cfg = this._hass.config || {};
+      const load =
+        cutoff && until > start ? fetchSeries(this._hass, ids, start, until, "hour") : Promise.resolve({});
+      load.then((stats) => {
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._label = periodTitle(start, new Date(+until - 1), lang);
+        this._profile = dayProfile(
+          stats,
+          {
+            consumption: this._config.consumption,
+            consumptionCommunity: this._config.consumption_community,
+            generation: this._config.generation,
+            generationCommunity: this._config.generation_community,
+          },
+          { zone: cfg.time_zone, lat: cfg.latitude, lon: cfg.longitude }
+        );
+        this._draw();
+      });
+    }
+
+    _draw() {
+      if (!this._profile) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      const width = this._width ? this._width - 32 : 600;
+      this.shadowRoot.innerHTML = renderDayCard(this._config, this._profile, this._label, this._lang, width);
+    }
+  };
+
 // Row card (#121): its cards in a grid, two per row when there is room,
 // the odd last one across the whole row. Each child gets hass like any card.
 const ROW_STYLE = `<style>
@@ -1943,6 +2346,7 @@ export const buildView = (entry, hass) => {
   const sections = [
     pickerSection(entry, t, collection),
     pickedChartsSection(entry, t, collection),
+    daySection(entry, t, collection),
     monthChartsSection(entry, t),
     checksSection(entry, t, collection),
   ].filter(Boolean);
@@ -2029,6 +2433,7 @@ if (typeof customElements !== "undefined") {
   if (!customElements.get(STATUS_TAG)) customElements.define(STATUS_TAG, statusElement(HTMLElement));
   if (!customElements.get(ROW_TAG)) customElements.define(ROW_TAG, rowElement(HTMLElement));
   if (!customElements.get(CHART_TAG)) customElements.define(CHART_TAG, chartElement(HTMLElement));
+  if (!customElements.get(DAY_TAG)) customElements.define(DAY_TAG, dayElement(HTMLElement));
   if (!customElements.get(OLD_PERIOD_TAG)) {
     customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
   }

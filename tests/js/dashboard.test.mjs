@@ -24,6 +24,7 @@ const KNOWN_CARDS = new Set([
   "custom:eg-austria-community-card",
   "custom:eg-austria-row-card",
   "custom:eg-austria-chart-card",
+  "custom:eg-austria-day-card",
 ]);
 
 const S = (q) => `eg_austria:home_${q}`;
@@ -96,13 +97,13 @@ test("known cards only, sections view per entry", () => {
   }
 });
 
-test("layout: status row and picker with own cards, picked charts, 12 months", () => {
+test("layout: status row and picker with own cards, picked charts, 12 months, typical day", () => {
   const view = buildView(entry(), EN);
   assert.deepEqual(
     view.sections.map((s) => s.column_span),
-    [4, 4, 4]
+    [4, 4, 4, 4]
   );
-  assert.deepEqual(headings(view), [null, null, "Last 12 months"]);
+  assert.deepEqual(headings(view), [null, null, null, "Last 12 months"]);
   assert.deepEqual(
     view.sections[0].cards.map((c) => [c.type, c.grid_options.columns]),
     [
@@ -353,7 +354,7 @@ test("German labels", () => {
   assert.equal(period.flows[0].title, "Bezug");
   assert.equal(period.tiles[0].title, "Gesamtverbrauch");
   assert.equal(period.text.until, "bisher, bis {date}");
-  assert.equal(headings(view)[2], "Letzte 12 Monate");
+  assert.equal(headings(view)[3], "Letzte 12 Monate");
   assert.equal(beg.rows[0].name, "Eingespeist");
   assert.equal(beg.rows[0].of, "{pct} deiner Einspeisung");
 });
