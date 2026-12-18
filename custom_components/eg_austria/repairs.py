@@ -297,6 +297,8 @@ class EntryRepairs:
             for f in blocking:
                 if f.day is not None:
                     days.append(f.day)
+                elif f.days:
+                    days.extend(f.days)
                 elif f.chunk is not None:
                     days.extend(f.chunk)
         self._create(

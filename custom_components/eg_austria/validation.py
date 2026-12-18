@@ -12,7 +12,9 @@ Stages:
   in ``validate_chunk()``, S9 in ``validate_completeness()``. Any shape failure
   means the whole run writes nothing (``ValidationResult.schema_failed``).
 * **Plausibility** (P1-P6) in ``validate_chunk()``. A failure blocks the
-  statistics involved for that chunk only (``is_blocked()``).
+  statistics involved: P1-P4 and P6 only for the local days with a bad hour
+  (``Finding.days``, issue #105), P5 (totals) for the whole chunk
+  (``is_blocked()``).
 * **History guard** (H1-H2) in ``check_history()``, against the stored day
   totals the caller reads from the recorder.
 
@@ -113,7 +115,9 @@ class Finding:
 
     ``statistic`` is ``None`` for shape findings (they stop the whole run).
     ``chunk`` is the requested local date range (both ends inclusive);
-    ``day`` is set for history findings.
+    ``day`` is set for history findings. ``days`` lists the local days that
+    hold the bad hours of a per-hour rule (P1-P4, P6); ``None`` blocks the
+    whole chunk (P5, issue #105).
     """
 
     rule: str
@@ -122,6 +126,7 @@ class Finding:
     statistic: str | None = None
     chunk: tuple[date, date] | None = None
     day: date | None = None
+    days: frozenset[date] | None = None
 
     @property
     def is_shape(self) -> bool:
@@ -190,8 +195,12 @@ class ValidationResult:
         for f in self.failures:
             if f.statistic != statistic:
                 continue
-            if f.day == day or (
-                f.chunk is not None and f.chunk[0] <= day <= f.chunk[1]
+            if f.day == day:
+                return True
+            if (
+                f.chunk is not None
+                and f.chunk[0] <= day <= f.chunk[1]
+                and (f.days is None or day in f.days)
             ):
                 return True
         return False
@@ -289,14 +298,30 @@ class _Collector:
         self.blocking = blocking
         self.sensitive = tuple(sensitive)
         self._hits: dict[tuple[str, str | None], list[str]] = {}
+        # Local days of the hits; None once a hit has no day (whole chunk).
+        self._days: dict[tuple[str, str | None], set[date] | None] = {}
         self._order: list[tuple[str, str | None, str]] = []
 
-    def hit(self, rule: str, statistic: str | None, text: str, where: str) -> None:
+    def hit(
+        self,
+        rule: str,
+        statistic: str | None,
+        text: str,
+        where: str,
+        day: date | None = None,
+    ) -> None:
         key = (rule, statistic)
         if key not in self._hits:
             self._hits[key] = []
+            self._days[key] = set()
             self._order.append((rule, statistic, text))
         self._hits[key].append(where)
+        days = self._days[key]
+        if days is not None:
+            if day is None:
+                self._days[key] = None
+            else:
+                days.add(day)
 
     def findings(self) -> list[Finding]:
         out = []
@@ -315,6 +340,9 @@ class _Collector:
                     message=redact_text(message, self.sensitive),
                     statistic=statistic,
                     chunk=self.chunk,
+                    days=frozenset(days)
+                    if (days := self._days[rule, statistic])
+                    else None,
                 )
             )
         return out
@@ -435,15 +463,18 @@ def _check_values(
     for direction in Direction:
         for p in data.points(direction):
             where = _hour(p.start)
+            day = local_day(p.start)
             for fld in _FIELDS:
                 v = getattr(p, fld)
                 if v is None:
                     continue
                 for stat in _statistics(site, direction, fld, slug):
                     if v < 0:
-                        out.hit("P1", stat, f"{slug}: negative value", where)
+                        out.hit("P1", stat, f"{slug}: negative value", where, day)
                     if v > limit:
-                        out.hit("P2", stat, f"{slug}: value above the limit", where)
+                        out.hit(
+                            "P2", stat, f"{slug}: value above the limit", where, day
+                        )
             if (
                 p.community is not None
                 and p.value is not None
@@ -452,7 +483,11 @@ def _check_values(
                 for fld in ("community", "value"):
                     for stat in _statistics(site, direction, fld, slug):
                         out.hit(
-                            "P3", stat, f"{slug}: community value above meter", where
+                            "P3",
+                            stat,
+                            f"{slug}: community value above meter",
+                            where,
+                            day,
                         )
 
 
@@ -497,6 +532,7 @@ def _check_cross(
         common = set(hours[0]).intersection(*hours[1:]) if hours else set()
         for moment in sorted(common):
             where = _hour(moment)
+            day = local_day(moment)
             points = [h[moment] for h in hours]
             first = points[0]
 
@@ -517,7 +553,13 @@ def _check_cross(
                     )
                 if differs:
                     for stat in _statistics(site, direction, fld, None):
-                        out.hit("P6", stat, f"{fld} differs between communities", where)
+                        out.hit(
+                            "P6",
+                            stat,
+                            f"{fld} differs between communities",
+                            where,
+                            day,
+                        )
 
             # P4: sum of community parts + residual = meter. The meter comes
             # from the first response whose meter value isn't faulty, as for
@@ -555,6 +597,7 @@ def _check_cross(
                         stat,
                         "community parts and residual do not add up to the meter",
                         where,
+                        day,
                     )
 
 

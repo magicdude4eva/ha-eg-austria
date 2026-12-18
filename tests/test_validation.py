@@ -872,3 +872,117 @@ def test_day_totals_skip_null_hours() -> None:
     known = [p.value for p in data.consumption if p.value is not None]
     assert len(known) == 22
     assert totals["home_consumption", ONE_DAY][0] == pytest.approx(sum(known))
+
+
+# ---------------------------------------------------------------------------
+# Per-day holds (issue #105)
+
+
+def _week_with_bad_hour(index: int, **changes) -> ValidationResult:
+    """Validate the NORMAL week with one generation hour replaced."""
+
+    data = analysis("analysis_hour_normal_beg.json")
+    points = list(data.generation)
+    points[index] = replace(points[index], **changes)
+    data = replace(data, generation=tuple(points))
+    return validate_chunk(
+        *NORMAL,
+        {"beg": data},
+        site=SITE,
+        all_communities=False,
+        blocking={"P5": False},
+    )
+
+
+def test_one_bad_hour_holds_only_its_day_issue_105() -> None:
+    """P1: one negative hour blocks its local day, not the whole chunk."""
+
+    data = analysis("analysis_hour_normal_beg.json")
+    index = next(
+        i
+        for i, p in enumerate(data.generation)
+        if local_day(p.start) == NORMAL[0] + timedelta(days=2) and p.value is not None
+    )
+    bad_day = NORMAL[0] + timedelta(days=2)
+    result = _week_with_bad_hour(index, value=-1.0)
+    p1 = [f for f in result.failures if f.rule == "P1"]
+    assert p1
+    assert all(f.days == frozenset({bad_day}) for f in p1)
+    assert result.is_blocked("home_generation", bad_day)
+    assert not result.is_blocked("home_generation", NORMAL[0])
+    assert not result.is_blocked("home_generation", NORMAL[1])
+    assert not result.is_blocked("home_consumption", bad_day)
+
+
+def test_two_bad_hours_on_two_days_collect_both_days_issue_105() -> None:
+    """The finding stays one per rule and statistic, with every bad day."""
+
+    data = analysis("analysis_hour_normal_beg.json")
+    first = next(i for i, p in enumerate(data.generation) if p.value is not None)
+    last = max(i for i, p in enumerate(data.generation) if p.value is not None)
+    points = list(data.generation)
+    for i in (first, last):
+        points[i] = replace(points[i], value=-1.0)
+    result = validate_chunk(
+        *NORMAL,
+        {"beg": replace(data, generation=tuple(points))},
+        site=SITE,
+        all_communities=False,
+        blocking={"P5": False},
+    )
+    p1 = [
+        f
+        for f in result.failures
+        if f.rule == "P1" and f.statistic == "home_generation"
+    ]
+    assert len(p1) == 1
+    assert p1[0].days == frozenset(
+        {local_day(points[first].start), local_day(points[last].start)}
+    )
+
+
+def test_bad_hour_on_dst_day_holds_that_day_issue_105() -> None:
+    """P1 on the 25-hour autumn day holds the local day."""
+
+    data = analysis("analysis_hour_dst_autumn.json")
+    points = list(data.generation)
+    i = next(i for i, p in enumerate(points) if p.value is not None)
+    points[i] = replace(points[i], value=-1.0)
+    result = validate_chunk(
+        AUTUMN,
+        AUTUMN,
+        {"beg": replace(data, generation=tuple(points))},
+        site=SITE,
+        all_communities=False,
+        blocking={"P5": False},
+    )
+    p1 = [f for f in result.failures if f.rule == "P1"]
+    assert p1
+    assert all(f.days == frozenset({AUTUMN}) for f in p1)
+    assert result.is_blocked("home_generation", AUTUMN)
+
+
+def test_p5_still_holds_whole_chunk_issue_105() -> None:
+    """P5 compares totals, so it blocks every day of the chunk."""
+
+    data = analysis("analysis_hour_normal_beg.json")
+    data = replace(
+        data, totals=replace(data.totals, generation=data.totals.generation + 5)
+    )
+    result = validate_chunk(*NORMAL, {"beg": data}, site=SITE, all_communities=False)
+    p5 = [f for f in result.failures if f.rule == "P5"]
+    assert p5
+    assert all(f.days is None for f in p5)
+    for offset in range(7):
+        assert result.is_blocked("home_generation", NORMAL[0] + timedelta(days=offset))
+
+
+def test_p6_and_p4_findings_carry_days_issue_105() -> None:
+    """The cross-response rules hold per day as well."""
+
+    result = pair(
+        "analysis_bad_p6_differs_beg.json", "analysis_bad_p6_differs_eeg.json"
+    )
+    p6 = [f for f in result.failures if f.rule == "P6"]
+    assert p6
+    assert all(f.days == frozenset({ONE_DAY}) for f in p6)

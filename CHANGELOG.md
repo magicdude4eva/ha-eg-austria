@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A bad hour holds only its day** (#105). When the grid operator sends an
+  implausible value (a negative feed-in hour, a wrong split), only the local
+  day with that hour is held back, with its money. Before, the whole request
+  (up to a month) was held until the operator corrected it. The totals check
+  (P5) still holds the whole request. The repair names the held days.
+
 ## [0.2.4] - 2026-12-18
 
 Two new dashboard cards and an invoice event.
