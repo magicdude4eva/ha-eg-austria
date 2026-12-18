@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Dashboard: **Community share by month** card (#127) with the "Last 12 months"
+  charts. Per month, the share of your consumption from the communities or of
+  your feed-in to them (switch Import / Feed-in), with the same month a year
+  earlier as a ring where the history reaches back. Built from the stored daily
+  statistics up to *Data complete until*: the running month is hatched from its
+  seventh day, the first (mid-month) month of the history is left out.
 - Dashboard: **Typical day** card (#125). It follows the date picker. Your average day
   in that period (up to *Data complete until*) by clock hour: consumption from the
   communities and the supplier with the best three hours for big consumers, and

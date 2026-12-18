@@ -25,6 +25,7 @@ const STATUS_TAG = "eg-austria-status-card";
 const ROW_TAG = "eg-austria-row-card";
 const CHART_TAG = "eg-austria-chart-card";
 const DAY_TAG = "eg-austria-day-card";
+const TREND_TAG = "eg-austria-trend-card";
 const DOCS_URL =
   "https://github.com/magicdude4eva/ha-eg-austria#energy-community-dashboard";
 // A group of houses: members of an energy community sharing their energy.
@@ -148,6 +149,16 @@ const TEXT = {
     dayNoData: "No complete days in this period.",
     infoDay:
       "Average day of the picked period (up to Data complete until), in kWh per hour, from the stored hourly values. Days without any value are left out. The dashed frame marks the best three hours (between 06 and 22 h) in which most of your consumption came from the communities: a good time for the washing machine or the car. Grey hours are night, from sunrise and sunset at your Home Assistant location; feed-in then is typically from a home battery.",
+    trendTitle: "Community share by month",
+    trendImport: "Import",
+    trendFeedIn: "Feed-in",
+    trendSubImport: "Share of your consumption that came from the communities.",
+    trendSubFeedIn: "Share of your feed-in that went to the communities.",
+    trendPrev: "Same month a year earlier",
+    trendSoFar: "month so far",
+    trendNoData: "No months with community data yet.",
+    infoTrend:
+      "Per month, the share of your consumption from the communities (Import) or of your feed-in to the communities (Feed-in), with the same month a year earlier as a ring once the history reaches back that far. Counted only up to Data complete until: a month with a split for part of its days is drawn hatched (month so far). The first month of the history is left out because it starts mid-month.",
     infoMoney:
       "€: community amounts are provisional until EG Austria settles the month, then they match the invoice. They differ from the portal's Energieanalyse, which prices Zero kWh at the standard rate. Surplus uses your surplus price; supplier cost (energy only, no grid fees) and savings use your supplier price (options).",
   },
@@ -258,6 +269,16 @@ const TEXT = {
     dayNoData: "Keine vollständigen Tage in diesem Zeitraum.",
     infoDay:
       "Durchschnittlicher Tag des gewählten Zeitraums (bis Daten vollständig bis), in kWh pro Stunde, aus den gespeicherten Stundenwerten. Tage ohne Werte zählen nicht. Der gestrichelte Rahmen markiert die besten drei Stunden (zwischen 06 und 22 Uhr), in denen der größte Teil deines Bezugs aus den Gemeinschaften kam: ein guter Zeitpunkt für Waschmaschine oder Auto. Graue Stunden sind Nacht, nach Sonnenauf- und -untergang am Standort von Home Assistant; die Einspeisung dann kommt typisch aus einem Heimspeicher.",
+    trendTitle: "Gemeinschaftsanteil pro Monat",
+    trendImport: "Bezug",
+    trendFeedIn: "Einspeisung",
+    trendSubImport: "Anteil deines Bezugs, der aus den Gemeinschaften kam.",
+    trendSubFeedIn: "Anteil deiner Einspeisung, der an die Gemeinschaften ging.",
+    trendPrev: "Gleicher Monat im Vorjahr",
+    trendSoFar: "Monat bisher",
+    trendNoData: "Noch keine Monate mit Gemeinschaftsdaten.",
+    infoTrend:
+      "Pro Monat der Anteil deines Bezugs aus den Gemeinschaften (Bezug) oder deiner Einspeisung an die Gemeinschaften (Einspeisung), mit dem gleichen Monat im Vorjahr als Ring, sobald die Historie so weit zurückreicht. Gezählt nur bis Daten vollständig bis: ein Monat mit Aufteilung für einen Teil seiner Tage ist schraffiert (Monat bisher). Der erste Monat der Historie fehlt, weil er mitten im Monat beginnt.",
     infoMoney:
       "€: Gemeinschaftsbeträge sind vorläufig, bis EG Austria den Monat abrechnet; danach entsprechen sie der Rechnung. Sie weichen von der Energieanalyse im Portal ab, die Zero-kWh zum Standardtarif bewertet. Der Überschuss nutzt deinen Überschusspreis, Lieferantenkosten (nur Energie, ohne Netzentgelte) und Ersparnis deinen Lieferantenpreis (Optionen).",
   },
@@ -650,10 +671,41 @@ const pickedChartsSection = (entry, t, collection) => {
   return cards.length ? section([rowCard(cards)]) : null;
 };
 
+// Trend (#127): the community share per month with the year before.
+const trendCard = (entry, t) => {
+  const s = entry.statistics;
+  const consumption = s.consumption && s.consumption_from_community;
+  const generation = s.generation && s.generation_to_community;
+  if (!consumption && !generation) return null;
+  return {
+    type: `custom:${TREND_TAG}`,
+    title: t.trendTitle,
+    consumption: consumption ? s.consumption : null,
+    consumption_community: consumption ? s.consumption_from_community : null,
+    generation: generation ? s.generation : null,
+    generation_community: generation ? s.generation_to_community : null,
+    complete_until: entry.entities.data_complete_until || null,
+    text: {
+      info: t.infoTrend,
+      noData: t.trendNoData,
+      import: t.trendImport,
+      feedIn: t.trendFeedIn,
+      subImport: t.trendSubImport,
+      subFeedIn: t.trendSubFeedIn,
+      last12: t.last12,
+      prev: t.trendPrev,
+      soFar: t.trendSoFar,
+    },
+  };
+};
+
 const monthChartsSection = (entry, t) => {
-  const cards = splits(entry, t).map(([title, parts, say, total]) =>
-    chartCard(entry, t, title, parts, say, total, { months: 12 })
-  );
+  const cards = [
+    ...splits(entry, t).map(([title, parts, say, total]) =>
+      chartCard(entry, t, title, parts, say, total, { months: 12 })
+    ),
+    trendCard(entry, t),
+  ].filter(Boolean);
   return cards.length ? section([heading(t.last12), rowCard(cards)]) : null;
 };
 
@@ -1805,6 +1857,215 @@ export const chartElement = (Base) =>
     }
   };
 
+// --- Trend (#127) ------------------------------------------------------------
+//
+// The share of consumption that came from the communities (and of the
+// feed-in that went to them) per month for the last 12 months, with the same
+// month a year earlier as a ring where the statistics reach back. Built from
+// daily statistics, counted only up to "Data complete until" so a month with
+// a split for part of its days is shown as "so far" and the first month of the
+// history (which starts mid-month) is left out.
+
+export const TREND_MONTHS = 12;
+export const TREND_MIN_DAYS = 7;
+
+const monthKey = (d) => d.getFullYear() * 12 + d.getMonth();
+const monthDate = (key) => new Date(Math.floor(key / 12), key % 12, 1);
+
+// stats: { statistic id: [{ start, change }] } by day.
+// ids: { consumption, consumptionCommunity, generation, generationCommunity }.
+// Returns { months: [{ start, imp, exp, prevImp, prevExp }] } where a cell is
+// { share, total, community, partial } or null.
+export const trendData = (stats, ids, cutoff, months = TREND_MONTHS) => {
+  if (!cutoff) return { months: [] };
+  const rows = (id) =>
+    ((id && stats && stats[id]) || [])
+      .filter((r) => typeof r.change === "number")
+      .map((r) => ({ at: typeof r.start === "number" ? r.start : Date.parse(r.start), change: r.change }))
+      .filter((r) => r.at < +cutoff);
+  const sums = (totalId, communityId) => {
+    const total = rows(totalId);
+    const community = rows(communityId);
+    if (!total.length) return null;
+    const by = new Map();
+    const add = (list, field) => {
+      for (const r of list) {
+        const key = monthKey(new Date(r.at));
+        const cell = by.get(key) || { total: 0, community: 0, days: 0 };
+        cell[field] += r.change;
+        if (field === "total" && r.change > 0) cell.days += 1;
+        by.set(key, cell);
+      }
+    };
+    add(total, "total");
+    add(community, "community");
+    const firstAt = Math.min(...total.filter((r) => r.change > 0).map((r) => r.at));
+    const first = new Date(firstAt);
+    return { by, firstKey: monthKey(first), firstDay: first.getDate() };
+  };
+  const cell = (data, key) => {
+    const c = data && data.by.get(key);
+    if (!c || !(c.total > 0)) return null;
+    // The first month of the history starts mid-month: no share for it.
+    if (key === data.firstKey && data.firstDay > 1) return null;
+    const partial = +monthDate(key + 1) > +cutoff;
+    // A month that has just begun says little: wait for a week of days.
+    if (partial && c.days < TREND_MIN_DAYS) return null;
+    return { share: (c.community / c.total) * 100, total: c.total, community: c.community, partial };
+  };
+  const imp = sums(ids.consumption, ids.consumptionCommunity);
+  const exp = sums(ids.generation, ids.generationCommunity);
+  let end = monthKey(new Date(+cutoff - 1));
+  // The window ends at the last month that has a cell.
+  if (!cell(imp, end) && !cell(exp, end)) end -= 1;
+  const out = [];
+  for (let key = end - months + 1; key <= end; key += 1) {
+    out.push({
+      start: monthDate(key),
+      imp: cell(imp, key),
+      exp: cell(exp, key),
+      prevImp: cell(imp, key - 12),
+      prevExp: cell(exp, key - 12),
+    });
+  }
+  return { months: out, hasImp: Boolean(imp), hasExp: Boolean(exp) };
+};
+
+const TREND_STYLE = `<style>
+.tabs{display:flex;gap:6px;margin-inline-start:auto;padding-inline-end:24px}
+.tabs button{font:inherit;font-size:.875em;color:var(--secondary-text-color);background:transparent;border:1px solid var(--divider-color);border-radius:14px;padding:2px 12px;cursor:pointer}
+.tabs button[aria-pressed=true]{color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border-color:var(--secondary-text-color)}
+.ring{fill:var(--card-background-color,#fff);stroke:var(--secondary-text-color);stroke-width:2}
+.pct text,text.pct{fill:var(--primary-text-color)}
+</style>`;
+
+export const renderTrend = (config, data, metric, lang, width = 600) => {
+  const t = config.text;
+  const info = infoIcon([t.info]);
+  const key = metric === "exp" ? "exp" : "imp";
+  const prevKey = key === "exp" ? "prevExp" : "prevImp";
+  const tabs =
+    data.hasImp && data.hasExp
+      ? `<div class="tabs">${[
+          ["imp", t.import],
+          ["exp", t.feedIn],
+        ]
+          .map(([k, name]) => `<button type="button" data-metric="${k}" aria-pressed="${k === key}">${escapeHtml(name)}</button>`)
+          .join("")}</div>`
+      : "";
+  const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2>${tabs}</div>`;
+  const wrap = (body) => `${STYLE}${CHART_STYLE}${TREND_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
+  const cells = data.months.map((m) => m[key]);
+  if (!cells.some(Boolean)) return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
+  const sub = key === "exp" ? t.subFeedIn : t.subImport;
+  const anyPrev = data.months.some((m) => m[prevKey]);
+  const anyPartial = cells.some((c) => c && c.partial);
+  const legend = `<div class="legend"><span><i class="dot" style="background:${COLORS.communities[0]}"></i>${escapeHtml(t.last12)}</span>${
+    anyPrev ? `<span><i class="dot" style="border-radius:50%;box-sizing:border-box;border:2px solid var(--secondary-text-color)"></i>${escapeHtml(t.prev)}</span>` : ""
+  }${anyPartial ? `<span><i class="dot hatch" style="--c:${COLORS.communities[0]}"></i>${escapeHtml(t.soFar)}</span>` : ""}</div>`;
+  const W = Math.max(Math.round(width), 240);
+  const H = 230;
+  const L = 34;
+  const R = 6;
+  const T = 16;
+  const B = 34;
+  const n = data.months.length;
+  const cw = (W - L - R) / n;
+  const bw = Math.max(Math.min(cw * 0.6, 36), 2);
+  const y = (v) => T + (H - T - B) * (1 - Math.min(Math.max(v, 0), 100) / 100);
+  const pct = new Intl.NumberFormat(lang, { style: "percent", maximumFractionDigits: 0 });
+  const kwhFormat = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+  let grid = "";
+  for (const v of [0, 25, 50, 75, 100]) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${v}</text>`;
+  }
+  const bars = data.months
+    .map((m, i) => {
+      const c = m[key];
+      const p = m[prevKey];
+      const cx = L + i * cw + cw / 2;
+      const month = m.start.toLocaleDateString(lang, { month: "long", year: "numeric" });
+      const tip = c
+        ? `${month}: ${pct.format(c.share / 100)} (${kwhFormat.format(c.community)} / ${kwhFormat.format(c.total)} kWh)${c.partial ? `, ${t.soFar}` : ""}${
+            p ? `\n${t.prev}: ${pct.format(p.share / 100)}` : ""
+          }`
+        : month;
+      let bar = "";
+      if (c) {
+        const top = y(c.share);
+        const h = Math.max(y(0) - top, 1);
+        bar = `<rect x="${f1(cx - bw / 2)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}" rx="2" fill="${c.partial ? "url(#soFar)" : COLORS.communities[0]}"/><text class="pct" x="${f1(cx)}" y="${f1(p && Math.abs(y(p.share) - top) <= 16 ? Math.min(top, y(p.share)) - 10 : top - 5)}" text-anchor="middle">${Math.round(c.share)}</text>`;
+      }
+      const ring = p ? `<circle class="ring" cx="${f1(cx)}" cy="${f1(y(p.share))}" r="5"/>` : "";
+      const label = m.start.toLocaleDateString(lang, { month: "short" });
+      const year =
+        i === 0 || m.start.getMonth() === 0
+          ? `<text x="${f1(cx)}" y="${H - 6}" text-anchor="middle">${m.start.getFullYear()}</text>`
+          : "";
+      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bar}${ring}<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}</g>`;
+    })
+    .join("");
+  const pattern = `<defs><pattern id="soFar" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${COLORS.communities[0]}" fill-opacity=".3"/><line x1="0" y1="0" x2="0" y2="5" stroke="${COLORS.communities[0]}" stroke-width="2"/></pattern></defs>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}">${pattern}<g class="grid">${grid}</g>${bars}</svg>`;
+  return wrap(`<div class="meta">${escapeHtml(sub)}</div>${legend}<div class="plot">${svg}</div>`);
+};
+
+export const trendCardIds = (config) =>
+  [config.consumption, config.consumption_community, config.generation, config.generation_community].filter(Boolean);
+
+export const trendElement = (Base) =>
+  class extends chartElement(Base) {
+    getCardSize() {
+      return 5;
+    }
+
+    _sync() {
+      if (!this._hass || !this._config || !this._connected) return;
+      const cutoff = completeCutoff(this._hass, this._config.complete_until);
+      const lang = language(this._hass);
+      const key = `${cutoff ? +cutoff : ""}|${lang}`;
+      if (key === this._key) return;
+      this._key = key;
+      if (!cutoff) {
+        this._lang = lang;
+        this._data = trendData({}, {}, null);
+        this._draw();
+        return;
+      }
+      const end = monthKey(new Date(+cutoff - 1));
+      const start = monthDate(end - TREND_MONTHS - 11);
+      fetchSeries(this._hass, trendCardIds(this._config), start, cutoff, "day").then((stats) => {
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._data = trendData(
+          stats,
+          {
+            consumption: this._config.consumption,
+            consumptionCommunity: this._config.consumption_community,
+            generation: this._config.generation,
+            generationCommunity: this._config.generation_community,
+          },
+          cutoff
+        );
+        this._draw();
+      });
+    }
+
+    _draw() {
+      if (!this._data) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+      if (!this._metric || (this._metric === "exp" && !this._data.hasExp)) this._metric = this._data.hasImp ? "imp" : "exp";
+      const width = this._width ? this._width - 32 : 600;
+      this.shadowRoot.innerHTML = renderTrend(this._config, this._data, this._metric, this._lang, width);
+      for (const button of this.shadowRoot.querySelectorAll("button[data-metric]")) {
+        button.addEventListener("click", () => {
+          this._metric = button.dataset.metric;
+          this._draw();
+        });
+      }
+    }
+  };
+
 // --- Typical day (#125) ------------------------------------------------------
 //
 // Average day of the picked period, up to "Data complete until", from the
@@ -2434,6 +2695,7 @@ if (typeof customElements !== "undefined") {
   if (!customElements.get(ROW_TAG)) customElements.define(ROW_TAG, rowElement(HTMLElement));
   if (!customElements.get(CHART_TAG)) customElements.define(CHART_TAG, chartElement(HTMLElement));
   if (!customElements.get(DAY_TAG)) customElements.define(DAY_TAG, dayElement(HTMLElement));
+  if (!customElements.get(TREND_TAG)) customElements.define(TREND_TAG, trendElement(HTMLElement));
   if (!customElements.get(OLD_PERIOD_TAG)) {
     customElements.define(OLD_PERIOD_TAG, replacedCard(HTMLElement));
   }
