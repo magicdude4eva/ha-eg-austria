@@ -25,6 +25,7 @@ const KNOWN_CARDS = new Set([
   "custom:eg-austria-row-card",
   "custom:eg-austria-chart-card",
   "custom:eg-austria-day-card",
+  "custom:eg-austria-trend-card",
 ]);
 
 const S = (q) => `eg_austria:home_${q}`;
