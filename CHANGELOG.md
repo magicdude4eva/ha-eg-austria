@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-18
+
+Two new dashboard cards and an invoice event.
+
 ### Added
 
 - **Invoice event** (#126, ADR 0017): an event entity says when an invoice is
@@ -389,7 +393,8 @@ First release. Requires Home Assistant 2026.11.0 or later.
   data updates, troubleshooting, removal), a German README and a privacy
   statement ([PRIVACY.md](PRIVACY.md)).
 
-[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.3...HEAD
+[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.4...HEAD
+[0.2.4]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.3...0.2.4
 [0.2.3]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.2...0.2.3
 [0.2.2]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.4...0.2.2
 [0.2.1.4]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.3...0.2.1.4
