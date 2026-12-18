@@ -1935,7 +1935,8 @@ const TREND_STYLE = `<style>
 .tabs{display:flex;gap:6px;margin-inline-start:auto;padding-inline-end:24px}
 .tabs button{font:inherit;font-size:.875em;color:var(--secondary-text-color);background:transparent;border:1px solid var(--divider-color);border-radius:14px;padding:2px 12px;cursor:pointer}
 .tabs button[aria-pressed=true]{color:var(--primary-text-color);background:var(--secondary-background-color,transparent);border-color:var(--secondary-text-color)}
-.ring{fill:var(--card-background-color,#fff);stroke:var(--secondary-text-color);stroke-width:2}
+.ring{fill:var(--card-background-color,#fff);stroke:var(--secondary-text-color);stroke-width:2;pointer-events:none}
+.prevline{fill:none;stroke:var(--secondary-text-color);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;opacity:.8;pointer-events:none}
 .pct text,text.pct{fill:var(--primary-text-color)}
 </style>`;
 
@@ -1979,6 +1980,7 @@ export const renderTrend = (config, data, metric, lang, width = 600) => {
   for (const v of [0, 25, 50, 75, 100]) {
     grid += `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}"/><text x="${L - 6}" y="${f1(y(v) + 4)}" text-anchor="end">${v}</text>`;
   }
+  const rings = [];
   const bars = data.months
     .map((m, i) => {
       const c = m[key];
@@ -1996,17 +1998,28 @@ export const renderTrend = (config, data, metric, lang, width = 600) => {
         const h = Math.max(y(0) - top, 1);
         bar = `<rect x="${f1(cx - bw / 2)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}" rx="2" fill="${c.partial ? "url(#soFar)" : COLORS.communities[0]}"/><text class="pct" x="${f1(cx)}" y="${f1(p && Math.abs(y(p.share) - top) <= 24 ? Math.min(top, y(p.share)) - 10 : top - 5)}" text-anchor="middle">${Math.round(c.share)}</text>`;
       }
-      const ring = p ? `<circle class="ring" cx="${f1(cx)}" cy="${f1(y(p.share))}" r="5"/>` : "";
+      rings.push(p ? [f1(cx), f1(y(p.share))] : null);
       const label = m.start.toLocaleDateString(lang, { month: "short" });
       const year =
         i === 0 || m.start.getMonth() === 0
           ? `<text x="${f1(cx)}" y="${H - 6}" text-anchor="middle">${m.start.getFullYear()}</text>`
           : "";
-      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bar}${ring}<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}</g>`;
+      return `<g class="m"><title>${escapeHtml(tip)}</title><rect class="hit" x="${f1(L + i * cw)}" y="${T}" width="${f1(cw)}" height="${H - T - B}"/>${bar}<text x="${f1(cx)}" y="${H - 19}" text-anchor="middle">${escapeHtml(label)}</text>${year}</g>`;
     })
     .join("");
+  // The year before as a line through consecutive months, rings on top.
+  let line = "";
+  let run = [];
+  for (const point of [...rings, null]) {
+    if (point) run.push(point);
+    else {
+      if (run.length > 1) line += `<polyline class="prevline" points="${run.map((q) => q.join(",")).join(" ")}"/>`;
+      run = [];
+    }
+  }
+  const dots = rings.filter(Boolean).map(([cx, cy]) => `<circle class="ring" cx="${cx}" cy="${cy}" r="4.5"/>`).join("");
   const pattern = `<defs><pattern id="soFar" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${COLORS.communities[0]}" fill-opacity=".3"/><line x1="0" y1="0" x2="0" y2="5" stroke="${COLORS.communities[0]}" stroke-width="2"/></pattern></defs>`;
-  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}">${pattern}<g class="grid">${grid}</g>${bars}</svg>`;
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(config.title)}">${pattern}<g class="grid">${grid}</g>${bars}${line}${dots}</svg>`;
   return wrap(`<div class="meta">${escapeHtml(sub)}</div>${legend}<div class="plot">${svg}</div>`);
 };
 

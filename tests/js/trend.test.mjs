@@ -90,6 +90,7 @@ test("card: bars, rings, switch between import and feed-in", () => {
   assert.match(imp, /Share of your consumption\./);
   assert.equal((imp.match(/class="m"/g) || []).length, 12);
   assert.equal((imp.match(/class="ring"/g) || []).length, 5, "February to June of the year before");
+  assert.equal((imp.match(/class="prevline"/g) || []).length, 1, "one line through the five consecutive months");
   assert.match(imp, /data-metric="exp"/);
   assert.match(imp, /month so far/);
   const exp = renderTrend(CONFIG, d, "exp", "en", 600);
