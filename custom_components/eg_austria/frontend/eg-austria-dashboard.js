@@ -1994,7 +1994,7 @@ export const renderTrend = (config, data, metric, lang, width = 600) => {
       if (c) {
         const top = y(c.share);
         const h = Math.max(y(0) - top, 1);
-        bar = `<rect x="${f1(cx - bw / 2)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}" rx="2" fill="${c.partial ? "url(#soFar)" : COLORS.communities[0]}"/><text class="pct" x="${f1(cx)}" y="${f1(p && Math.abs(y(p.share) - top) <= 16 ? Math.min(top, y(p.share)) - 10 : top - 5)}" text-anchor="middle">${Math.round(c.share)}</text>`;
+        bar = `<rect x="${f1(cx - bw / 2)}" y="${f1(top)}" width="${f1(bw)}" height="${f1(h)}" rx="2" fill="${c.partial ? "url(#soFar)" : COLORS.communities[0]}"/><text class="pct" x="${f1(cx)}" y="${f1(p && Math.abs(y(p.share) - top) <= 24 ? Math.min(top, y(p.share)) - 10 : top - 5)}" text-anchor="middle">${Math.round(c.share)}</text>`;
       }
       const ring = p ? `<circle class="ring" cx="${f1(cx)}" cy="${f1(y(p.share))}" r="5"/>` : "";
       const label = m.start.toLocaleDateString(lang, { month: "short" });
