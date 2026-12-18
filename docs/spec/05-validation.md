@@ -22,9 +22,13 @@ S1-S4 and the date part of S9 are raised by the parser (`SchemaError.rule`, spec
 
 Extra unknown keys are not a failure; their names (never values) are collected in `schema_extra` for diagnostics. A change in the set of extra keys between runs is logged once at info level.
 
-## Stage 2: plausibility (per chunk and statistic)
+## Stage 2: plausibility (per day for hourly rules, per chunk for totals)
 
-Failure → that statistic's values for that chunk are not written (stored rows stay), repair `implausible_data` naming the rule and statistic key. Other statistics and chunks still write.
+Failure → that statistic's values are not written (stored rows stay), repair `implausible_data` naming the rule, statistic key and days. Other statistics, other days and other chunks still write.
+
+**Scope (issue #105):** operators send wrong values for single hours or days and correct them months later (forum 1373/2, 119/275). P1-P4 and P6 are per-hour rules, so a failure holds only the **local days** that contain a failing hour (`Finding.days`; the hour is mapped with `local_day()`, so DST days hold as one 23/25-hour day). Money statistics follow their kWh statistics per day (ADR 0008). P5 compares totals over the whole response, cannot say which hour is wrong and holds the whole chunk (`Finding.days is None`). Still one finding per rule, statistic and chunk; `days` lists every bad day.
+
+**Settled months with a held day:** the invoice factor (ADR 0008) uses every hour of the month, held or not. The held day is not written, so until the operator corrects it (or the user calls `release_held`) the written days of that month add up to less than the invoice although the month is settled. The repair names the held days.
 
 | Id | Rule | Tolerance |
 |---|---|---|
@@ -52,7 +56,7 @@ Compares the new values with the stored statistics for the same day. The caller 
 
 `ValidationResult` per check, combined per run with `merge()`:
 
-- `findings`: `Finding(rule, severity, message, statistic, chunk, day)`; `failures` (blocking) and `warnings`. One finding per rule, statistic and chunk, with the first hour and a count. `statistic` is the full key (`<site>_<quantity>`, `<site>_<community>_<quantity>`, spec 04) or `None` for shape rules. Messages name rules, fields, keys and UTC hours only: no energy values; ids passed as `sensitive` are redacted.
+- `findings`: `Finding(rule, severity, message, statistic, chunk, day, days)`; `failures` (blocking) and `warnings`. One finding per rule, statistic and chunk, with the first hour and a count. `statistic` is the full key (`<site>_<quantity>`, `<site>_<community>_<quantity>`, spec 04) or `None` for shape rules. Messages name rules, fields, keys and UTC hours only: no energy values; ids passed as `sensitive` are redacted.
 - `schema_failed` (a shape rule failed: write nothing), `ok` (nothing blocks), `is_blocked(statistic, day)`, `blocked_statistics()`.
 - `schema_extra`, `held_days` (`{(statistic, day)}`; `held_by_statistic()` gives the spec 03 store layout), `corrections`.
 

@@ -120,6 +120,7 @@ def run_snapshot(summary: RunSummary | None) -> dict[str, Any] | None:
                         "statistic": f.statistic,
                         "chunk": [_iso(d) for d in f.chunk] if f.chunk else None,
                         "day": _iso(f.day),
+                        "days": sorted(_iso(d) for d in f.days) if f.days else None,
                     }
                     for f in validation.findings
                 ],
