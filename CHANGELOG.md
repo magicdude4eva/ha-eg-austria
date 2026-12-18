@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-18
+
+One bad hour no longer holds a whole month.
+
 ### Changed
 
 - **A bad hour holds only its day** (#105). When the grid operator sends an
@@ -401,7 +405,8 @@ First release. Requires Home Assistant 2026.11.0 or later.
   data updates, troubleshooting, removal), a German README and a privacy
   statement ([PRIVACY.md](PRIVACY.md)).
 
-[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.4...HEAD
+[Unreleased]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.5...HEAD
+[0.2.5]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.4...0.2.5
 [0.2.4]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.3...0.2.4
 [0.2.3]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.2...0.2.3
 [0.2.2]: https://github.com/magicdude4eva/ha-eg-austria/compare/0.2.1.4...0.2.2
