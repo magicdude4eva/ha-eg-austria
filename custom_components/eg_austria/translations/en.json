@@ -528,6 +528,20 @@
     }
   },
   "entity": {
+    "event": {
+      "invoice": {
+        "name": "Invoice",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "invoice_booked": "Invoice booked",
+              "invoice_corrected": "Invoice corrected",
+              "invoice_overdue": "Invoice overdue"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "token_expires": {
         "name": "Token expires"

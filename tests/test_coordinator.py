@@ -571,7 +571,8 @@ async def test_request_count_daily(hass: HomeAssistant, env: Any) -> None:
     assert summary is not None
     assert summary.window == (date(2026, 4, 7), TODAY)
     assert summary.chunks == 3
-    assert summary.requests == 11 == client.request_count
+    # Phase-1 and settlement requests, plus the pending invoices (#126).
+    assert summary.requests == 11 + 1 == client.request_count
     hour_calls = client.analysis_calls("Hour")
     assert len(hour_calls) == 6
     assert {tuple(c[4]) for c in hour_calls} == {(2001,), (2002,)}
@@ -1039,7 +1040,8 @@ async def test_initial_run_communities_start_on_different_dates(
     assert (date(2026, 4, 1), date(2026, 4, 15)) in beg
     assert (EEG_BEGIN, date(2026, 4, 30)) in beg
     assert len(beg) == summary.chunks == 7
-    assert summary.requests == 5 + 7 + 3 == client.request_count
+    # Plus the pending invoices (#126).
+    assert summary.requests == 5 + 7 + 3 + 1 == client.request_count
 
 
 @pytest.mark.usefixtures("no_writes")

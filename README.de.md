@@ -453,6 +453,32 @@ Die [€-Zusammenfassungssensoren](#-zusammenfassungssensoren) und das
 > die letzten Wochen noch Schätzungen, und die Statistik liegt etwa zwei Wochen
 > hinter deiner Live-Quelle.
 
+### Rechnungs-Ereignis
+
+Eine Ereignis-Entität am Dienstgerät, **Rechnung**, löst aus, wenn das Portal
+eine neue Rechnung oder Gutschrift für eine deiner Gemeinschaften bucht
+(`invoice_booked`), wenn eine Korrektur oder Neuabrechnung eintrifft
+(`invoice_corrected`) und wenn ein Monat überfällig ist (`invoice_overdue`):
+seine Daten sind vollständig, seit Monatsende sind 25 Tage vergangen und eine
+Gemeinschaft, die zuvor abgerechnet hat, hat ihn nicht abgerechnet. Ein
+überfälliger Monat wird einmal gemeldet. Der erste Lauf nach Installation oder
+Update lernt nur die vorhandenen Rechnungen, alte werden nicht gemeldet
+(ein bereits überfälliger Monat schon). Die
+Integration sendet selbst keine Nachricht; das macht eine Automation (siehe
+[Beispiele](#beispiele)).
+
+| Attribut | Inhalt |
+|---|---|
+| `event_type` | `invoice_booked`, `invoice_corrected` oder `invoice_overdue` |
+| `community` | Name der Gemeinschaft im Portal |
+| `month` | Abgerechneter Monat, `YYYY-MM` |
+| `direction` | `consumption` oder `generation` (nicht bei einer Korrektur) |
+| `amount` | EUR, positiv, wenn du Geld bekommst (nicht bei überfälligen Rechnungen) |
+| `days_overdue` | Tage seit Monatsende (nur überfällige Rechnungen) |
+
+Dafür liest die Integration zusätzlich `billing/pending-invoices` (nur lesend);
+schlägt diese Abfrage fehl, wartet nur das Ereignis „überfällig“.
+
 ### Diagnosesensoren
 
 Am Dienstgerät "EG Austria":
@@ -832,6 +858,30 @@ actions:
 *Übersprungen (Wartung)* ist ausgenommen, weil der Lauf nach der Wartung
 wiederholt wird; ein ausgefallenes Portal hat nach drei Tagen seine eigene
 Reparatur.
+
+### Automation: Benachrichtigung bei neuer oder überfälliger Rechnung
+
+Ersetze die Entity-ID durch die deines Ereignisses **Rechnung** (**Einstellungen
+→ Geräte & Dienste → EG Austria → Gerät**) und die Notify-Aktion durch deine.
+
+```yaml
+alias: EG Austria Rechnung
+triggers:
+  - trigger: state
+    entity_id: event.eg_austria_home_invoice
+actions:
+  - action: notify.notify
+    data:
+      title: EG Austria
+      message: >-
+        {% set a = trigger.to_state.attributes %}
+        {% if a.event_type == 'invoice_overdue' %}
+          {{ a.community }}: Rechnung für {{ a.month }} seit {{ a.days_overdue }} Tagen überfällig.
+        {% else %}
+          {{ a.community }} {{ a.month }}: {{ '%+.2f' | format(a.amount) }} EUR
+          ({{ a.event_type }}).
+        {% endif %}
+```
 
 ### Automation: ein zusätzlicher wöchentlicher Neuabruf
 

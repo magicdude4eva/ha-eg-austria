@@ -528,6 +528,20 @@
     }
   },
   "entity": {
+    "event": {
+      "invoice": {
+        "name": "Rechnung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "invoice_booked": "Rechnung gebucht",
+              "invoice_corrected": "Rechnung korrigiert",
+              "invoice_overdue": "Rechnung überfällig"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "token_expires": {
         "name": "Token läuft ab"

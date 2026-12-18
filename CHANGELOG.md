@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Invoice event** (#126, ADR 0017): an event entity says when an invoice is
+  booked, corrected or late (a month with complete data that a community that
+  billed before has not invoiced 25 days after its end). Automations send it
+  where you want it. Reads `billing/pending-invoices` (read-only).
 - Dashboard: **Community share by month** card (#127) with the "Last 12 months"
   charts. Per month, the share of your consumption from the communities and of
   your feed-in to them, side by side (Both, the default) or one at a time

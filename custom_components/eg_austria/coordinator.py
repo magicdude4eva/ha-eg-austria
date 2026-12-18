@@ -91,7 +91,8 @@ from .importer import (
     local_today,
     site_info,
 )
-from .models import Maintenance, PortalVersion
+from .models import Maintenance, PendingInvoice, PortalVersion
+from .notifications import Detection, InvoiceEvent, detect
 from .prices import PriceSource
 from .redact import redact_text
 from .settlement import (
@@ -173,6 +174,14 @@ def _days_map(value: Any) -> dict[str, list[date]]:
 _MONTH_KEY = re.compile(r"^\d{4}-\d{2}$")
 
 
+def _strings(value: Any) -> list[str] | None:
+    """Return a list of strings; anything else (also a missing value) is None."""
+
+    if not isinstance(value, list):
+        return None
+    return [v for v in value if isinstance(v, str)]
+
+
 def _months_map(value: Any) -> dict[str, list[str]]:
     """``{"<slug>/<direction>": ["YYYY-MM", ...]}``; anything else is dropped."""
 
@@ -221,6 +230,11 @@ class StoreData:
     zero_rates: dict[str, Any] = field(default_factory=dict)
     # Issue #75: settled months ("YYYY-MM") per "<slug>/<direction>".
     settled_months: dict[str, list[str]] = field(default_factory=dict)
+    # Issue #126: hashes of the invoice rows already seen (None until the first
+    # run has learnt them, so old invoices are never announced) and the late
+    # months already announced ("<slug>|<YYYY-MM>").
+    seen_invoices: list[str] | None = None
+    notified_overdue: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any] | None) -> StoreData:
@@ -252,6 +266,8 @@ class StoreData:
             },
             zero_rates=rates_to_store(rates_from_store(raw.get("zero_rates"))),
             settled_months=_months_map(raw.get("settled_months")),
+            seen_invoices=_strings(raw.get("seen_invoices")),
+            notified_overdue=_strings(raw.get("notified_overdue")) or [],
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -286,6 +302,10 @@ class StoreData:
             "settlement_digests": dict(self.settlement_digests),
             "zero_rates": dict(self.zero_rates),
             "settled_months": {k: list(v) for k, v in self.settled_months.items()},
+            "seen_invoices": (
+                None if self.seen_invoices is None else list(self.seen_invoices)
+            ),
+            "notified_overdue": list(self.notified_overdue),
         }
 
 
@@ -417,6 +437,7 @@ class EgAustriaCoordinator(DataUpdateCoordinator[RunSummary | None]):
         self.site: SiteInfo | None = None
         # Log-once state for an unreachable portal (issue #36).
         self._portal_lost = False
+        self._invoice_events: list[InvoiceEvent] = []
         # Summary values (ADR 0014); computed after startup and every run.
         self.summary_defs = self._summary_defs()
         self.money_defs = self._money_defs()  # issue #75
@@ -657,6 +678,39 @@ class EgAustriaCoordinator(DataUpdateCoordinator[RunSummary | None]):
             is not None,
         )
 
+    async def _pending_invoices(
+        self, client: Any, member: str
+    ) -> list[PendingInvoice] | None:
+        """Read the months not invoiced yet, or None if that can't be had.
+
+        Only the late-invoice event uses it (ADR 0017), so a change in this
+        endpoint never fails or flags a run; the other errors are the run's.
+        """
+
+        try:
+            result: list[PendingInvoice] = await client.get_pending_invoices(member)
+        except StaleClientError:
+            raise
+        except (ApiChangedError, SchemaError) as err:
+            _LOGGER.debug(
+                "Pending invoices skipped: %s", redact_text(str(err), self._sensitive())
+            )
+            return None
+        return result
+
+    def _queue_invoice_events(self, detection: Detection) -> None:
+        """Keep the new invoice state and the events to send after the run."""
+
+        self.state.seen_invoices = list(detection.seen)
+        self.state.notified_overdue = list(detection.notified)
+        self._invoice_events = list(detection.events)
+
+    @property
+    def invoice_signal(self) -> str:
+        """Dispatcher signal for invoice events (the event entity listens)."""
+
+        return f"{DOMAIN}_{self.config_entry.entry_id}_invoice"
+
     async def async_refresh_summary(self, *, wait_for_recorder: bool = False) -> None:
         """Recompute the summary values (ADR 0014) and update the sensors.
 
@@ -846,8 +900,15 @@ class EgAustriaCoordinator(DataUpdateCoordinator[RunSummary | None]):
         # Settlements (issue #74, ADR 0008): one request per run.
         self._check_stop()
         names = {c.slug: site.names.get(c.id) or c.name for c in setup.communities}
-        settlements = build_settlements(
-            await client.get_transactions(setup.member), names
+        transactions = await client.get_transactions(setup.member)
+        settlements = build_settlements(transactions, names)
+        detection = detect(
+            transactions,
+            names,
+            self.state.seen_invoices,
+            await self._pending_invoices(client, setup.member),
+            self.state.notified_overdue,
+            today,
         )
         mark_other_points(
             settlements,
@@ -968,6 +1029,7 @@ class EgAustriaCoordinator(DataUpdateCoordinator[RunSummary | None]):
             self.state.last_long_success = summary.started
         if request.run_type is RunType.INITIAL:
             self.state.initial_done = True
+        self._queue_invoice_events(detection)
 
     def _window_bounds(
         self, request: RunRequest, today: date, activation: date | None
@@ -998,7 +1060,10 @@ class EgAustriaCoordinator(DataUpdateCoordinator[RunSummary | None]):
         self.state.rate_limited = summary.status is RunStatus.RATE_LIMITED
         self.state.last_run_status = summary.status
         self.state.last_run_error = summary.error[:500] if summary.error else None
+        events, self._invoice_events = self._invoice_events, []
         if summary.success:
+            for event in events:
+                async_dispatcher_send(self.hass, self.invoice_signal, event)
             self.state.last_success = summary.finished
             self.state.consecutive_failure_days = 0
             self.state.last_failure_day = None

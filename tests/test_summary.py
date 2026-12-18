@@ -28,6 +28,7 @@ from custom_components.eg_austria.const import (
     DOMAIN,
 )
 from custom_components.eg_austria.models import Direction
+from custom_components.eg_austria.notifications import EVENT_OVERDUE, InvoiceEvent
 from custom_components.eg_austria.statistics import (
     Quantity,
     StatisticDef,
@@ -310,8 +311,9 @@ async def test_summary_sensors(
     entries = er.async_entries_for_config_entry(er.async_get(hass), entry_id)
     summary_ids = {e.unique_id for e in entries if e.entity_category is None}
     # 2 site + 2 x 2 community + 3 PV values, each for two periods, and
-    # (issue #75) 2 site + 2 x 2 community € values without prices.
-    assert len(summary_ids) == 18 + 12
+    # (issue #75) 2 site + 2 x 2 community € values without prices, and
+    # (issue #126) the invoice event.
+    assert len(summary_ids) == 18 + 12 + 1
     assert f"{entry_id}_pv_self_consumed_last_month" in summary_ids
     assert not any("deviation" in uid for uid in summary_ids)
 
@@ -569,3 +571,26 @@ async def test_no_price_sensors_without_prices(
             "supplier_cost",
         )
     )
+
+
+async def test_invoice_event_entity(
+    hass: HomeAssistant, recorder_mock: Any, freezer: FrozenDateTimeFactory
+) -> None:
+    """The event entity shows what the coordinator sends (issue #126)."""
+
+    loaded = await _setup(hass, freezer)
+    entry_id = loaded.entry.entry_id
+    eid = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry_id}_invoice")
+    assert eid is not None
+    assert hass.states.get(eid).state == STATE_UNKNOWN  # type: ignore[union-attr]
+    async_dispatcher_send(
+        hass,
+        loaded.entry.runtime_data.invoice_signal,
+        InvoiceEvent(EVENT_OVERDUE, "Example BEG", "2026-10", days_overdue=48),
+    )
+    await hass.async_block_till_done()
+    state = hass.states.get(eid)
+    assert state is not None
+    assert state.attributes["event_type"] == EVENT_OVERDUE
+    assert state.attributes["community"] == "Example BEG"
+    assert state.attributes["days_overdue"] == 48

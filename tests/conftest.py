@@ -21,6 +21,7 @@ from custom_components.eg_austria.models import (
     parse_day_completeness,
     parse_maintenance,
     parse_metering_points,
+    parse_pending_invoices,
     parse_session,
     parse_transactions,
     parse_version,
@@ -218,6 +219,8 @@ class FakeClient:
         self.before: Any = None
         self.session_raw: Any = load_fixture("session_one_member.json")
         self.transactions_raw: Any = []  # billing/transactions (issue #74)
+        # billing/pending-invoices (issue #126)
+        self.pending_raw: Any = {"pendingInvoices": [], "totalAmount": 0}
         self.raw_sink: Any = None  # debug export (issue #84), like the client
 
     def _emit(self, template: str, params: list[tuple[str, str]], raw: Any) -> None:
@@ -269,6 +272,15 @@ class FakeClient:
             "/v1/portal/member/{member}/billing/transactions", [], self.transactions_raw
         )
         return parse_transactions(self.transactions_raw)
+
+    async def get_pending_invoices(self, member: str) -> Any:
+        """Return the parsed months not invoiced yet."""
+
+        await self._call("get_pending_invoices", member)
+        self._emit(
+            "/v1/portal/member/{member}/billing/pending-invoices", [], self.pending_raw
+        )
+        return parse_pending_invoices(self.pending_raw)
 
     async def get_session(self) -> Any:
         """Return the parsed portal session."""
