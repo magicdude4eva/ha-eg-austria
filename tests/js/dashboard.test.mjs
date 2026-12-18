@@ -103,7 +103,7 @@ test("layout: status row and picker with own cards, picked charts, 12 months, ty
     view.sections.map((s) => s.column_span),
     [4, 4, 4, 4]
   );
-  assert.deepEqual(headings(view), [null, null, "Last 12 months", "Typical day"]);
+  assert.deepEqual(headings(view), [null, null, null, "Last 12 months"]);
   assert.deepEqual(
     view.sections[0].cards.map((c) => [c.type, c.grid_options.columns]),
     [
@@ -354,7 +354,7 @@ test("German labels", () => {
   assert.equal(period.flows[0].title, "Bezug");
   assert.equal(period.tiles[0].title, "Gesamtverbrauch");
   assert.equal(period.text.until, "bisher, bis {date}");
-  assert.equal(headings(view)[2], "Letzte 12 Monate");
+  assert.equal(headings(view)[3], "Letzte 12 Monate");
   assert.equal(beg.rows[0].name, "Eingespeist");
   assert.equal(beg.rows[0].of, "{pct} deiner Einspeisung");
 });

@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Dashboard: **Typical day** card (#125). Your average day over the last four
-  weeks (up to *Data complete until*) by clock hour: consumption from the
+- Dashboard: **Typical day** card (#125). It follows the date picker. Your average day
+  in that period (up to *Data complete until*) by clock hour: consumption from the
   communities and the supplier with the best three hours for big consumers, and
   feed-in with the hours while the sun is down shaded, including the community
   share at night versus by day. Built from the stored hourly statistics (no new

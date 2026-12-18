@@ -110,8 +110,8 @@ const CONFIG = {
   generation_community: "gc",
   text: {
     info: "Info",
-    noData: "No complete days yet.",
-    meta: "Average of {days} days until {date}",
+    noData: "No complete days in this period.",
+    meta: "Average of {days} days, {period}",
     consumption: "Consumption by hour",
     feedIn: "Feed-in by hour",
     dayFrom: "From communities",
@@ -134,25 +134,25 @@ test("card: lists both charts, the best window and the night line", () => {
     g: series(() => 1),
     gc: series(() => 1),
   };
-  const html = renderDayCard(CONFIG, dayProfile(stats, IDS, UTC), new Date(2030, 5, 22), "en", 600);
+  const html = renderDayCard(CONFIG, dayProfile(stats, IDS, UTC), "Jun 20–21, 2030", "en", 600);
   assert.match(html, /Consumption by hour/);
   assert.match(html, /Feed-in by hour/);
   assert.match(html, /Best time: 09–12 h, 50%\./);
   assert.match(html, /Night: /);
-  assert.match(html, /Average of 2 days until Jun 21, 2030/);
+  assert.match(html, /Average of 2 days, Jun 20–21, 2030/);
   assert.equal((html.match(/<svg /g) || []).length, 2);
 });
 
 test("card: no complete days shows the hint, no chart", () => {
-  const html = renderDayCard(CONFIG, dayProfile({}, IDS, UTC), new Date(2030, 5, 22), "en", 600);
-  assert.match(html, /No complete days yet\./);
+  const html = renderDayCard(CONFIG, dayProfile({}, IDS, UTC), "Jun 20–21, 2030", "en", 600);
+  assert.match(html, /No complete days in this period\./);
   assert.doesNotMatch(html, /<svg /);
 });
 
 test("card: only the directions that are configured", () => {
   const stats = { c: series(() => 1), cc: [], g: [], gc: [] };
   const only = { ...CONFIG, generation: null, generation_community: null };
-  const html = renderDayCard(only, dayProfile(stats, IDS, UTC), new Date(2030, 5, 22), "en", 600);
+  const html = renderDayCard(only, dayProfile(stats, IDS, UTC), "Jun 20–21, 2030", "en", 600);
   assert.match(html, /Consumption by hour/);
   assert.doesNotMatch(html, /Feed-in by hour/);
   assert.deepEqual(dayCardIds(only), ["c", "cc"]);

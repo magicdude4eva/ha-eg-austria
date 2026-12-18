@@ -134,7 +134,7 @@ const TEXT = {
     provisional: "provisional",
     partlySettled: "partly settled",
     typicalDay: "Typical day",
-    dayMeta: "Average of {days} days until {date}",
+    dayMeta: "Average of {days} days, {period}",
     dayConsumption: "Consumption by hour",
     dayFeedIn: "Feed-in by hour",
     dayFrom: "From communities",
@@ -145,9 +145,9 @@ const TEXT = {
     dayNightLine: "Feed-in while the sun is down: {pct} of your feed-in, {night} of it to communities (daytime: {day}).",
     dayNoNight: "No feed-in while the sun is down in this period.",
     dayNightBest: "Best night hour: {hour} h.",
-    dayNoData: "No complete days yet.",
+    dayNoData: "No complete days in this period.",
     infoDay:
-      "Average day over the last four weeks up to Data complete until, in kWh per hour, from the stored hourly values. Days without any value are left out. The dashed frame marks the best three hours (between 06 and 22 h) in which most of your consumption came from the communities: a good time for the washing machine or the car. Grey hours are night, from sunrise and sunset at your Home Assistant location; feed-in then is typically from a home battery.",
+      "Average day of the picked period (up to Data complete until), in kWh per hour, from the stored hourly values. Days without any value are left out. The dashed frame marks the best three hours (between 06 and 22 h) in which most of your consumption came from the communities: a good time for the washing machine or the car. Grey hours are night, from sunrise and sunset at your Home Assistant location; feed-in then is typically from a home battery.",
     infoMoney:
       "€: community amounts are provisional until EG Austria settles the month, then they match the invoice. They differ from the portal's Energieanalyse, which prices Zero kWh at the standard rate. Surplus uses your surplus price; supplier cost (energy only, no grid fees) and savings use your supplier price (options).",
   },
@@ -244,7 +244,7 @@ const TEXT = {
     provisional: "vorläufig",
     partlySettled: "teilweise abgerechnet",
     typicalDay: "Typischer Tag",
-    dayMeta: "Durchschnitt von {days} Tagen bis {date}",
+    dayMeta: "Durchschnitt von {days} Tagen, {period}",
     dayConsumption: "Bezug pro Stunde",
     dayFeedIn: "Einspeisung pro Stunde",
     dayFrom: "Aus Gemeinschaften",
@@ -255,9 +255,9 @@ const TEXT = {
     dayNightLine: "Einspeisung bei untergegangener Sonne: {pct} deiner Einspeisung, davon {night} an Gemeinschaften (tagsüber: {day}).",
     dayNoNight: "In diesem Zeitraum keine Einspeisung bei untergegangener Sonne.",
     dayNightBest: "Beste Nachtstunde: {hour} Uhr.",
-    dayNoData: "Noch keine vollständigen Tage.",
+    dayNoData: "Keine vollständigen Tage in diesem Zeitraum.",
     infoDay:
-      "Durchschnittlicher Tag der letzten vier Wochen bis Daten vollständig bis, in kWh pro Stunde, aus den gespeicherten Stundenwerten. Tage ohne Werte zählen nicht. Der gestrichelte Rahmen markiert die besten drei Stunden (zwischen 06 und 22 Uhr), in denen der größte Teil deines Bezugs aus den Gemeinschaften kam: ein guter Zeitpunkt für Waschmaschine oder Auto. Graue Stunden sind Nacht, nach Sonnenauf- und -untergang am Standort von Home Assistant; die Einspeisung dann kommt typisch aus einem Heimspeicher.",
+      "Durchschnittlicher Tag des gewählten Zeitraums (bis Daten vollständig bis), in kWh pro Stunde, aus den gespeicherten Stundenwerten. Tage ohne Werte zählen nicht. Der gestrichelte Rahmen markiert die besten drei Stunden (zwischen 06 und 22 Uhr), in denen der größte Teil deines Bezugs aus den Gemeinschaften kam: ein guter Zeitpunkt für Waschmaschine oder Auto. Graue Stunden sind Nacht, nach Sonnenauf- und -untergang am Standort von Home Assistant; die Einspeisung dann kommt typisch aus einem Heimspeicher.",
     infoMoney:
       "€: Gemeinschaftsbeträge sind vorläufig, bis EG Austria den Monat abrechnet; danach entsprechen sie der Rechnung. Sie weichen von der Energieanalyse im Portal ab, die Zero-kWh zum Standardtarif bewertet. Der Überschuss nutzt deinen Überschusspreis, Lieferantenkosten (nur Energie, ohne Netzentgelte) und Ersparnis deinen Lieferantenpreis (Optionen).",
   },
@@ -677,8 +677,8 @@ const groupCard = (entry, t, title, parts, source, info, compare) => ({
   },
 });
 
-// Typical day (#125): the last four weeks, not the picker's period.
-const dayCard = (entry, t) => {
+// Typical day (#125): follows the picker like the charts.
+const dayCard = (entry, t, collection) => {
   const s = entry.statistics;
   const consumption = s.consumption && s.consumption_from_community;
   const generation = s.generation && s.generation_to_community;
@@ -686,6 +686,7 @@ const dayCard = (entry, t) => {
   return {
     type: `custom:${DAY_TAG}`,
     title: t.typicalDay,
+    collection_key: collection,
     consumption: consumption ? s.consumption : null,
     consumption_community: consumption ? s.consumption_from_community : null,
     generation: generation ? s.generation : null,
@@ -711,9 +712,9 @@ const dayCard = (entry, t) => {
   };
 };
 
-const daySection = (entry, t) => {
-  const card = dayCard(entry, t);
-  return card ? section([heading(t.typicalDay), rowCard([card])]) : null;
+const daySection = (entry, t, collection) => {
+  const card = dayCard(entry, t, collection);
+  return card ? section([rowCard([card])]) : null;
 };
 
 const checksSection = (entry, t, collection) => {
@@ -1806,13 +1807,12 @@ export const chartElement = (Base) =>
 
 // --- Typical day (#125) ------------------------------------------------------
 //
-// Average day over the last four weeks up to "Data complete until", from the
+// Average day of the picked period, up to "Data complete until", from the
 // hourly statistics the integration already stores (no extra requests):
 // consumption and feed-in per clock hour with the community part, the best
 // three hours for big consumers, and feed-in while the sun is down (a home
 // battery exporting in the evening). Days count only if they have any value.
 
-export const DAY_WINDOW_DAYS = 28;
 // Shortest community share worth recommending a time window for, in %.
 export const MIN_WINDOW_SHARE = 5;
 
@@ -2028,15 +2028,10 @@ const hourChart = (hours, parts, width, title, { mark, shade } = {}) => {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(title)}"><g class="grid">${grid}</g>${dark}${win}${bars}${labels}</svg>`;
 };
 
-export const renderDayCard = (config, profile, until, lang, width = 600) => {
+export const renderDayCard = (config, profile, periodLabel, lang, width = 600) => {
   const t = config.text;
   const info = infoIcon([t.info]);
-  const meta = profile.days
-    ? t.meta.replace("{days}", profile.days).replace(
-        "{date}",
-        new Date(until - 1).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" })
-      )
-    : "";
+  const meta = profile.days ? t.meta.replace("{days}", profile.days).replace("{period}", periodLabel) : "";
   const head = `<div class="head"><h2>${escapeHtml(config.title)}</h2><span class="meta">${escapeHtml(meta)}</span></div>`;
   const wrap = (body) => `${STYLE}${CHART_STYLE}${DAY_STYLE}<ha-card>${info}${head}${body}</ha-card>`;
   if (!profile.days) return wrap(`<div class="empty">${escapeHtml(t.noData)}</div>`);
@@ -2093,65 +2088,33 @@ export const renderDayCard = (config, profile, until, lang, width = 600) => {
 export const dayCardIds = (config) =>
   [config.consumption, config.consumption_community, config.generation, config.generation_community].filter(Boolean);
 
+// Follows the date picker like the chart card (same period logic).
 export const dayElement = (Base) =>
-  class extends Base {
-    setConfig(config) {
-      this._config = config;
-      this._key = null;
-      this._sync();
-    }
-
-    set hass(hass) {
-      this._hass = hass;
-      this._sync();
-    }
-
-    connectedCallback() {
-      this._connected = true;
-      if (!this._resizer && typeof ResizeObserver !== "undefined") {
-        this._resizer = new ResizeObserver(() => {
-          const width = this.clientWidth;
-          if (width && Math.abs(width - (this._width || 0)) > 4) {
-            this._width = width;
-            this._draw();
-          }
-        });
-        this._resizer.observe(this);
-      }
-      this._sync();
-    }
-
-    disconnectedCallback() {
-      this._connected = false;
-      this._key = null;
-      if (this._resizer) this._resizer.disconnect();
-      this._resizer = null;
-    }
-
+  class extends chartElement(Base) {
     getCardSize() {
       return 6;
     }
 
     _sync() {
       if (!this._hass || !this._config || !this._connected) return;
-      const lang = language(this._hass);
+      const { start, end } = this._range();
       const cutoff = completeCutoff(this._hass, this._config.complete_until);
-      const key = `${cutoff ? +cutoff : ""}|${lang}`;
+      const lang = language(this._hass);
+      const key = `${+start}|${+end}|${cutoff ? +cutoff : ""}|${lang}`;
       if (key === this._key) return;
       this._key = key;
-      if (!cutoff) {
-        this._lang = lang;
-        this._until = new Date();
-        this._profile = dayProfile({}, {}, { zone: null, lat: 0, lon: 0 });
-        this._draw();
-        return;
-      }
-      const start = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate() - DAY_WINDOW_DAYS);
+      // Only complete days, and never the future.
+      const now = new Date();
+      const limit = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const until = [end, limit, cutoff].filter(Boolean).reduce((a, b) => (a < b ? a : b));
+      const ids = dayCardIds(this._config);
       const cfg = this._hass.config || {};
-      fetchSeries(this._hass, dayCardIds(this._config), start, cutoff, "hour").then((stats) => {
+      const load =
+        cutoff && until > start ? fetchSeries(this._hass, ids, start, until, "hour") : Promise.resolve({});
+      load.then((stats) => {
         if (this._key !== key) return;
         this._lang = lang;
-        this._until = cutoff;
+        this._label = periodTitle(start, new Date(+until - 1), lang);
         this._profile = dayProfile(
           stats,
           {
@@ -2170,7 +2133,7 @@ export const dayElement = (Base) =>
       if (!this._profile) return;
       if (!this.shadowRoot) this.attachShadow({ mode: "open" });
       const width = this._width ? this._width - 32 : 600;
-      this.shadowRoot.innerHTML = renderDayCard(this._config, this._profile, this._until, this._lang, width);
+      this.shadowRoot.innerHTML = renderDayCard(this._config, this._profile, this._label, this._lang, width);
     }
   };
 
@@ -2383,8 +2346,8 @@ export const buildView = (entry, hass) => {
   const sections = [
     pickerSection(entry, t, collection),
     pickedChartsSection(entry, t, collection),
+    daySection(entry, t, collection),
     monthChartsSection(entry, t),
-    daySection(entry, t),
     checksSection(entry, t, collection),
   ].filter(Boolean);
   return {
