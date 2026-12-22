@@ -15,4 +15,4 @@ pytest-homeassistant-custom-component==0.13.375
 # Dependabot ignores it (.github/dependabot.yml).
 habluetooth==7.1.2
 # Strict type check (pyproject.toml [tool.mypy]); needs Home Assistant above.
-mypy==2.4.1
+mypy==2.5.0
