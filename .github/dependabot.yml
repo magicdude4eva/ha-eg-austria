@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Pinned to Home Assistant's version, not the newest: see
+      # requirements_test.txt. Remove this together with that pin.
+      - dependency-name: habluetooth
   - package-ecosystem: github-actions
     directory: /
     schedule:
