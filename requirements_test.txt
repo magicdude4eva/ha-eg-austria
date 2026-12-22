@@ -5,5 +5,14 @@
 # yet. Bump this pin once a release with homeassistant==2026.11.x is out
 # (Dependabot opens the PR).
 pytest-homeassistant-custom-component==0.13.375
+# Not used by the integration. The plugin above patches
+# habluetooth.util.recover_adapter, which habluetooth 10 removed, so every test
+# errors at setup:
+# https://github.com/MatthewFlamm/pytest-homeassistant-custom-component/issues/263
+# This is the version Home Assistant pins in its package_constraints.txt, which
+# pip doesn't apply. With each bump of the plugin: remove this pin if the issue
+# is fixed in that release, otherwise set it to Home Assistant's new version.
+# Dependabot ignores it (.github/dependabot.yml).
+habluetooth==7.1.2
 # Strict type check (pyproject.toml [tool.mypy]); needs Home Assistant above.
 mypy==2.4.1
