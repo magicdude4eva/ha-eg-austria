@@ -159,6 +159,9 @@ async def test_token_expiring_raised_when_period_starts(
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert issue(hass, ISSUE_TOKEN_EXPIRING, loaded) is not None
+    # The daily run started too: let it end before the recorder stops, or the
+    # unload in teardown waits UNLOAD_TIMEOUT for it (issue #136).
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_token_expiring_timer_fires_between_runs(

@@ -487,8 +487,9 @@ async def test_refetch_range_too_long(
 ) -> None:
     """More than 400 days are refused."""
 
-    entry = await loaded_entry(hass)
+    # Before setup: moving a loaded entry past its daily time starts a run.
     env.move_to(datetime(2027, 3, 1, 12, 0, tzinfo=UTC))
+    entry = await loaded_entry(hass)
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(
             DOMAIN,
