@@ -292,6 +292,10 @@ const language = (hass) =>
   ((hass && hass.locale && hass.locale.language) || "en").split("-")[0];
 const text = (hass) => TEXT[language(hass)] || TEXT.en;
 
+// An unhandled rejection is console noise and leaves the card on an old or
+// empty state with no hint why; every async chain logs here instead.
+const logError = (where, err) => console.error(`[eg-austria] ${where}:`, err);
+
 // Shown pre-filled in the "Add dashboard" dialog (frontend 2026.11+).
 export const createSuggestions = (hass) => ({ title: text(hass).title, icon: ICON });
 
@@ -1423,7 +1427,16 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
           if (this._key !== key) return;
           const extra = { previous: { totals: before, label: prev.label }, daily };
           this._show(render(this._config, totals, period, lang, extra));
-        });
+        }).catch((err) => logError("community card details", err));
+      }).catch((err) => {
+        // The no-data view of an empty period instead of a card left behind.
+        logError("community card", err);
+        if (this._key !== key) return;
+        try {
+          this._show(render(this._config, {}, period, lang));
+        } catch (showErr) {
+          logError("community card no-data view", showErr);
+        }
       });
     }
 
@@ -1812,7 +1825,7 @@ export const chartElement = (Base) =>
         this._period = { start, end };
         this._data = chartData(this._config, stats, start, end, cutoff);
         this._draw();
-      });
+      }).catch((err) => logError("split chart", err));
     }
 
     _resize() {
@@ -2150,6 +2163,13 @@ export const trendElement = (Base) =>
           cutoff
         );
         this._draw();
+      }).catch((err) => {
+        // The no-data view, the same one a missing cutoff shows.
+        logError("trend card", err);
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._data = trendData({}, {}, null);
+        this._draw();
       });
     }
 
@@ -2476,7 +2496,7 @@ export const dayElement = (Base) =>
       const cfg = this._hass.config || {};
       const load =
         cutoff && until > start ? fetchSeries(this._hass, ids, start, until, "hour") : Promise.resolve({});
-      load.then((stats) => {
+      const draw = (stats) => {
         if (this._key !== key) return;
         this._lang = lang;
         this._label = periodTitle(start, new Date(+until - 1), lang);
@@ -2491,6 +2511,11 @@ export const dayElement = (Base) =>
           { zone: cfg.time_zone, lat: cfg.latitude, lon: cfg.longitude }
         );
         this._draw();
+      };
+      load.then(draw).catch((err) => {
+        // The no-data profile, the same one a missing cutoff gets.
+        logError("day card", err);
+        draw({});
       });
     }
 
@@ -2522,9 +2547,15 @@ export const rowElement = (Base) =>
       const token = (this._token = {});
       const helpers = globalThis.window && globalThis.window.loadCardHelpers;
       if (!helpers) return this._fill(null);
-      return helpers().then((h) => {
-        if (token === this._token) this._fill(h);
-      });
+      return helpers()
+        .then((h) => {
+          if (token === this._token) this._fill(h);
+        })
+        .catch((err) => {
+          // Plain custom elements, the path without the helper.
+          logError("row card helpers", err);
+          if (token === this._token) this._fill(null);
+        });
     }
 
     // HA's own helper creates core and custom cards alike (and an error
