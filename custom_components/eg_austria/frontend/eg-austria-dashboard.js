@@ -292,6 +292,10 @@ const language = (hass) =>
   ((hass && hass.locale && hass.locale.language) || "en").split("-")[0];
 const text = (hass) => TEXT[language(hass)] || TEXT.en;
 
+// An unhandled rejection is console noise and leaves the card on an old or
+// empty state with no hint why; every async chain logs here instead.
+const logError = (where, err) => console.error(`[eg-austria] ${where}:`, err);
+
 // Shown pre-filled in the "Add dashboard" dialog (frontend 2026.11+).
 export const createSuggestions = (hass) => ({ title: text(hass).title, icon: ICON });
 
@@ -1423,7 +1427,16 @@ export const pickerCard = (Base, render, ids, size, details = false) =>
           if (this._key !== key) return;
           const extra = { previous: { totals: before, label: prev.label }, daily };
           this._show(render(this._config, totals, period, lang, extra));
-        });
+        }).catch((err) => logError("community card details", err));
+      }).catch((err) => {
+        // The no-data view of an empty period instead of a card left behind.
+        logError("community card", err);
+        if (this._key !== key) return;
+        try {
+          this._show(render(this._config, {}, period, lang));
+        } catch (showErr) {
+          logError("community card no-data view", showErr);
+        }
       });
     }
 
@@ -1470,11 +1483,28 @@ export const chartData = (config, stats, start, end, cutoffAt) => {
   }));
   // The split statistics end at the cutoff; after it only the meter total
   // (`config.total`) has values, shown hatched.
+  // Buckets are contiguous and sorted, so a binary search finds the bucket
+  // of a row in O(log n) instead of the O(n) scan per row.
+  const bucketFor = (at) => {
+    let lo = 0;
+    let hi = buckets.length - 1;
+    let found = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (+buckets[mid].start <= at) {
+        found = buckets[mid];
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found && at < +found.end ? found : null;
+  };
   const each = (statistic, fn) => {
     for (const row of (stats && statistic && stats[statistic]) || []) {
       if (typeof row.change !== "number") continue;
       const at = typeof row.start === "number" ? row.start : Date.parse(row.start);
-      const b = buckets.find((x) => at >= +x.start && at < +x.end);
+      const b = bucketFor(at);
       if (b) fn(b, row.change, Boolean(cutoff && at >= +cutoff));
     }
   };
@@ -1812,7 +1842,7 @@ export const chartElement = (Base) =>
         this._period = { start, end };
         this._data = chartData(this._config, stats, start, end, cutoff);
         this._draw();
-      });
+      }).catch((err) => logError("split chart", err));
     }
 
     _resize() {
@@ -1905,7 +1935,11 @@ export const trendData = (stats, ids, cutoff, months = TREND_MONTHS) => {
     };
     add(total, "total");
     add(community, "community");
-    const firstAt = Math.min(...total.filter((r) => r.change > 0).map((r) => r.at));
+    // The first positive day anchors the "starts mid-month" check below; a
+    // total without one has no anchor and shows no shares (unknown, not zero).
+    const positive = total.filter((r) => r.change > 0);
+    if (!positive.length) return null;
+    const firstAt = Math.min(...positive.map((r) => r.at));
     const first = new Date(firstAt);
     return { by, firstKey: monthKey(first), firstDay: first.getDate() };
   };
@@ -2149,6 +2183,13 @@ export const trendElement = (Base) =>
           },
           cutoff
         );
+        this._draw();
+      }).catch((err) => {
+        // The no-data view, the same one a missing cutoff shows.
+        logError("trend card", err);
+        if (this._key !== key) return;
+        this._lang = lang;
+        this._data = trendData({}, {}, null);
         this._draw();
       });
     }
@@ -2476,7 +2517,7 @@ export const dayElement = (Base) =>
       const cfg = this._hass.config || {};
       const load =
         cutoff && until > start ? fetchSeries(this._hass, ids, start, until, "hour") : Promise.resolve({});
-      load.then((stats) => {
+      const draw = (stats) => {
         if (this._key !== key) return;
         this._lang = lang;
         this._label = periodTitle(start, new Date(+until - 1), lang);
@@ -2491,6 +2532,11 @@ export const dayElement = (Base) =>
           { zone: cfg.time_zone, lat: cfg.latitude, lon: cfg.longitude }
         );
         this._draw();
+      };
+      load.then(draw).catch((err) => {
+        // The no-data profile, the same one a missing cutoff gets.
+        logError("day card", err);
+        draw({});
       });
     }
 
@@ -2522,9 +2568,15 @@ export const rowElement = (Base) =>
       const token = (this._token = {});
       const helpers = globalThis.window && globalThis.window.loadCardHelpers;
       if (!helpers) return this._fill(null);
-      return helpers().then((h) => {
-        if (token === this._token) this._fill(h);
-      });
+      return helpers()
+        .then((h) => {
+          if (token === this._token) this._fill(h);
+        })
+        .catch((err) => {
+          // Plain custom elements, the path without the helper.
+          logError("row card helpers", err);
+          if (token === this._token) this._fill(null);
+        });
     }
 
     // HA's own helper creates core and custom cards alike (and an error
@@ -2668,9 +2720,14 @@ export const statusElement = (Base) =>
     _render() {
       if (!this._hass || !this._config) return;
       const states = this._hass.states || {};
-      const key = this._config.items
-        .map((i) => (states[i.entity] ? states[i.entity].state : ""))
-        .join("|");
+      // The locale belongs in the key: formatEntityState renders per language,
+      // so a language change has to redraw the card too.
+      const key =
+        language(this._hass) +
+        "|" +
+        this._config.items
+          .map((i) => (states[i.entity] ? states[i.entity].state : ""))
+          .join("|");
       if (key === this._key) return;
       this._key = key;
       if (!this.shadowRoot) {

@@ -330,6 +330,9 @@ test("status element renders only when its entities change, opens more-info", ()
   card.shadowRoot.innerHTML = "kept";
   card.hass = { ...hass, states: { ...hass.states, "sensor.other": { state: "x" } } };
   assert.equal(card.shadowRoot.innerHTML, "kept");
+  // A language change redraws even when the entity states stay the same.
+  card.hass = { ...hass, locale: { language: "de" } };
+  assert.match(card.shadowRoot.innerHTML, /Import status/);
   card.hass = statusHass("partial", "2031-10-20T10:00:00+00:00");
   assert.match(card.shadowRoot.innerHTML, /fmt:partial/);
   assert.equal(card.getCardSize(), 1);

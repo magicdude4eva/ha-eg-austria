@@ -149,7 +149,7 @@ class PriceSource:
                 attribute=str(raw.get(KEY_ATTRIBUTE) or DEFAULT_TABLE_ATTRIBUTE),
                 unit=str(raw.get(KEY_UNIT) or UNIT_CT),
             )
-        except KeyError, TypeError, ValueError:
+        except (KeyError, TypeError, ValueError):
             return None
 
     def as_options(self) -> dict[str, Any]:

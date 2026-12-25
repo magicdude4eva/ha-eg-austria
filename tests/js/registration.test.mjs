@@ -106,6 +106,37 @@ test("row card: with HA's card helpers, core cards too, and a rebuild swaps the 
   delete globalThis.window;
 });
 
+test("row card: a rejected card helper falls back to plain elements", async () => {
+  const made = [];
+  globalThis.document = {
+    createElement: (tag) => {
+      const el = { tag, setConfig(c) { this.config = c; } };
+      made.push(el);
+      return el;
+    },
+  };
+  globalThis.window = {
+    loadCardHelpers: async () => {
+      throw new Error("helper broke");
+    },
+  };
+  const grid = { children: [], appendChild(el) { this.children.push(el); } };
+  const Row = defined.get("eg-austria-row-card");
+  const row = new Row();
+  row.attachShadow = function () {
+    this.shadowRoot = { innerHTML: "", querySelector: () => grid };
+  };
+  row.hass = { h: 1 };
+  await row.setConfig({ cards: [{ type: "custom:eg-austria-community-card", name: "A" }] });
+  assert.equal(grid.children.length, 1);
+  assert.deepEqual([made[0].tag, made[0].config.name], [
+    "eg-austria-community-card",
+    "A",
+  ]);
+  delete globalThis.document;
+  delete globalThis.window;
+});
+
 test("getCreateSuggestions pre-fills title and icon", async () => {
   const cls = defined.get("ll-strategy-dashboard-eg-austria");
   assert.deepEqual(await cls.getCreateSuggestions({ locale: { language: "de" } }), {
