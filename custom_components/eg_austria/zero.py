@@ -227,6 +227,6 @@ def rates_from_store(raw: object) -> dict[tuple[str, Direction], ZeroRate]:
             year, month = str(value["month"]).split("-")
             rate = float(value["rate"])
             result[slug, Direction(direction)] = ZeroRate((int(year), int(month)), rate)
-        except KeyError, TypeError, ValueError:
+        except (KeyError, TypeError, ValueError):
             continue
     return result
