@@ -65,6 +65,19 @@ test("data: split until the cutoff, the meter total after it", () => {
   assert.deepEqual(chartCardIds(CONFIG), ["s:a", "s:rest", "s:total"]);
 });
 
+test("data: rows outside every bucket are ignored", () => {
+  const stats = {
+    "s:a": [row(day(4, 30), 7), row(day(5, 1), 2), row(day(6, 1), 8)],
+    "s:rest": [],
+    "s:total": [row(day(5, 1), 5), row(day(6, 1), 3)],
+  };
+  const data = chartData(CONFIG, stats, day(5, 1), day(6, 1), null);
+  assert.equal(data.buckets.length, 30, "June has 30 days");
+  const [first, last] = [data.buckets[0], data.buckets.at(-1)];
+  assert.deepEqual([first.values, first.late], [[2, null], 0]);
+  assert.deepEqual([last.values, last.late], [[null, null], 0]);
+});
+
 test("data: a month bar adds its days, split and hatched part", () => {
   const stats = {
     "s:a": [row(day(4, 10), 1), row(day(5, 2), 2)],

@@ -1483,11 +1483,28 @@ export const chartData = (config, stats, start, end, cutoffAt) => {
   }));
   // The split statistics end at the cutoff; after it only the meter total
   // (`config.total`) has values, shown hatched.
+  // Buckets are contiguous and sorted, so a binary search finds the bucket
+  // of a row in O(log n) instead of the O(n) scan per row.
+  const bucketFor = (at) => {
+    let lo = 0;
+    let hi = buckets.length - 1;
+    let found = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (+buckets[mid].start <= at) {
+        found = buckets[mid];
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found && at < +found.end ? found : null;
+  };
   const each = (statistic, fn) => {
     for (const row of (stats && statistic && stats[statistic]) || []) {
       if (typeof row.change !== "number") continue;
       const at = typeof row.start === "number" ? row.start : Date.parse(row.start);
-      const b = buckets.find((x) => at >= +x.start && at < +x.end);
+      const b = bucketFor(at);
       if (b) fn(b, row.change, Boolean(cutoff && at >= +cutoff));
     }
   };
