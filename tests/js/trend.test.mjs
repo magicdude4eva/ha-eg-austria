@@ -69,6 +69,16 @@ test("trend: no cutoff, no months", () => {
   assert.deepEqual(trendData(stats, IDS, null).months, []);
 });
 
+test("trend: a total without a positive day shows no shares", () => {
+  const flat = { ...stats, c: days(FROM, CUTOFF, 0), g: days(FROM, CUTOFF, -1) };
+  const d = trendData(flat, IDS, CUTOFF);
+  assert.equal(d.months.length, 12);
+  assert.ok(
+    d.months.every((m) => m.imp === null && m.exp === null),
+    "no cell without a positive day"
+  );
+});
+
 const CONFIG = {
   title: "Community share by month",
   text: {

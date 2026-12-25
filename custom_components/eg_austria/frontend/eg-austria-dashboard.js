@@ -1918,7 +1918,11 @@ export const trendData = (stats, ids, cutoff, months = TREND_MONTHS) => {
     };
     add(total, "total");
     add(community, "community");
-    const firstAt = Math.min(...total.filter((r) => r.change > 0).map((r) => r.at));
+    // The first positive day anchors the "starts mid-month" check below; a
+    // total without one has no anchor and shows no shares (unknown, not zero).
+    const positive = total.filter((r) => r.change > 0);
+    if (!positive.length) return null;
+    const firstAt = Math.min(...positive.map((r) => r.at));
     const first = new Date(firstAt);
     return { by, firstKey: monthKey(first), firstDay: first.getDate() };
   };
