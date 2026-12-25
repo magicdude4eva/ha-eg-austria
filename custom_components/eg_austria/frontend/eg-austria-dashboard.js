@@ -2720,9 +2720,14 @@ export const statusElement = (Base) =>
     _render() {
       if (!this._hass || !this._config) return;
       const states = this._hass.states || {};
-      const key = this._config.items
-        .map((i) => (states[i.entity] ? states[i.entity].state : ""))
-        .join("|");
+      // The locale belongs in the key: formatEntityState renders per language,
+      // so a language change has to redraw the card too.
+      const key =
+        language(this._hass) +
+        "|" +
+        this._config.items
+          .map((i) => (states[i.entity] ? states[i.entity].state : ""))
+          .join("|");
       if (key === this._key) return;
       this._key = key;
       if (!this.shadowRoot) {
